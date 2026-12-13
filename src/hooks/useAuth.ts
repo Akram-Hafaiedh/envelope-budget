@@ -1,0 +1,87 @@
+// Session state for Phase 4. Screens use this to know who is signed in.
+// Until Supabase keys are configured the hook always reports "no session"
+// and isConfigured = false so the rest of the app keeps working offline.
+
+import { Session, User } from "@supabase/supabase-js";
+import { useEffect, useState } from "react";
+
+import { getSupabase, supabaseConfigured } from "../lib/supabase";
+
+export interface AuthState {
+  /** True when EXPO_PUBLIC_SUPABASE_URL and ANON_KEY are set. */
+  isConfigured: boolean;
+  /** Still restoring the persisted session from AsyncStorage. */
+  loading: boolean;
+  session: Session | null;
+  user: User | null;
+}
+
+const offline: AuthState = {
+  isConfigured: false,
+  loading: false,
+  session: null,
+  user: null,
+};
+
+export function useAuth(): AuthState {
+  const [state, setState] = useState<AuthState>(() =>
+    supabaseConfigured
+      ? { isConfigured: true, loading: true, session: null, user: null }
+      : offline,
+  );
+
+  useEffect(() => {
+    if (!supabaseConfigured) return;
+
+    const supabase = getSupabase();
+    if (!supabase) return;
+
+    let cancelled = false;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return;
+      setState({
+        isConfigured: true,
+        loading: false,
+        session: data.session,
+        user: data.session?.user ?? null,
+      });
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setState({
+        isConfigured: true,
+        loading: false,
+        session,
+        user: session?.user ?? null,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  return state;
+}
+
+export async function signIn(email: string, password: string): Promise<{ error: string | null }> {
+  const supabase = getSupabase();
+  if (!supabase) return { error: "Supabase is not configured" };
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  return { error: error?.message ?? null };
+}
+
+export async function signUp(email: string, password: string): Promise<{ error: string | null }> {
+  const supabase = getSupabase();
+  if (!supabase) return { error: "Supabase is not configured" };
+  const { error } = await supabase.auth.signUp({ email, password });
+  return { error: error?.message ?? null };
+}
+
+export async function signOut(): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) return;
+  await supabase.auth.signOut();
+}

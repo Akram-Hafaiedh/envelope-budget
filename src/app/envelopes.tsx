@@ -1,5 +1,5 @@
 import { Link, Stack } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import {
   EnvelopeStatus,
@@ -11,6 +11,7 @@ import {
   unassigned,
 } from "../core/envelopes";
 import { formatTND } from "../core/money";
+import { signOut, useAuth } from "../hooks/useAuth";
 import { useBudget } from "../hooks/useBudget";
 import { useTheme } from "../hooks/useTheme";
 import { SAMPLE_INCOME, SAMPLE_MONTH, SAMPLE_TODAY } from "../lib/sampleData";
@@ -35,6 +36,7 @@ function statusLabel(s: EnvelopeStatus): string | null {
 export default function EnvelopesScreen() {
   const c = useTheme();
   const { envelopes, expenses } = useBudget();
+  const { session, isConfigured } = useAuth();
   const statuses = monthStatuses(envelopes, expenses, SAMPLE_MONTH);
   const sum = totals(statuses);
   const free = unassigned(SAMPLE_INCOME, envelopes);
@@ -59,7 +61,9 @@ export default function EnvelopesScreen() {
       <View style={[styles.card, { backgroundColor: c.card }]}>
         <View style={styles.rowBetween}>
           <Text style={[styles.month, { color: c.text }]}>{monthLabel(SAMPLE_MONTH)}</Text>
-          <Text style={[styles.tag, { color: c.muted, borderColor: c.track }]}>Sample data</Text>
+          <Text style={[styles.tag, { color: c.muted, borderColor: c.track }]}>
+            {session ? "Local only (sync next)" : "Sample data"}
+          </Text>
         </View>
         <View style={styles.rowBetween}>
           <Figure label="Budgeted" value={formatTND(sum.budgeted)} color={c.text} muted={c.muted} />
@@ -125,6 +129,23 @@ export default function EnvelopesScreen() {
           );
         })}
       </View>
+
+      {isConfigured ? (
+        <View style={[styles.card, { backgroundColor: c.card }]}>
+          {session ? (
+            <>
+              <Text style={[styles.small, { color: c.muted }]}>Signed in as {session.user.email}</Text>
+              <Pressable onPress={() => signOut()} accessibilityRole="button">
+                <Text style={[styles.small, { color: c.accent, fontWeight: "600" }]}>Sign out</Text>
+              </Pressable>
+            </>
+          ) : (
+            <Link href="/login" style={[styles.small, { color: c.accent, fontWeight: "600" }]}>
+              Sign in to prepare sync
+            </Link>
+          )}
+        </View>
+      ) : null}
     </ScrollView>
   );
 }

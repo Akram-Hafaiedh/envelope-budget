@@ -1,4 +1,5 @@
-import { useColorScheme } from "react-native";
+import { useEffect, useState } from "react";
+import { Platform, useColorScheme } from "react-native";
 
 const palettes = {
     light: { bg: "#f4f6f4", card: "#ffffff", text: "#1b2420", muted: "#68736d", track: "#e1e6e2", accent: "#1f7a5c", onAccent: "#ffffff", ok: "#2f9e6f", warning: "#c9801a", over: "#d64545" },
@@ -8,5 +9,14 @@ const palettes = {
 export type Theme = (typeof palettes)["light"];
 
 export function useTheme(): Theme {
-    return palettes[useColorScheme() === "dark" ? "dark" : "light"];
+    const scheme = useColorScheme();
+    // On web SSR, the server has no color-scheme media query and always renders light.
+    // Defer dark-mode switching until after hydration to avoid a mismatch.
+    const [mounted, setMounted] = useState(Platform.OS !== "web");
+
+    useEffect(() => {
+        setMounted(true);
+    }, []);
+
+    return palettes[mounted && scheme === "dark" ? "dark" : "light"];
 }

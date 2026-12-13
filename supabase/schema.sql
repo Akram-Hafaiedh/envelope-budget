@@ -1,0 +1,59 @@
+-- Phase 4 schema for Envelope Budget
+-- Paste this into the Supabase SQL editor (Dashboard → SQL → New query) and run once.
+-- All money is integer millimes. RLS keeps every row private to its owner.
+
+-- Envelopes: one row per category for the current budget period.
+-- (Multi-month history and carry-over come later; this matches the Phase 3 model.)
+create table public.envelopes (
+  id          text primary key,
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  name        text not null,
+  budgeted    integer not null check (budgeted >= 0), -- millimes
+  created_at  timestamptz not null default now(),
+  unique (user_id, id)
+);
+
+-- Expenses belong to a user and an envelope.
+create table public.expenses (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references auth.users (id) on delete cascade,
+  envelope_id   text not null,
+  amount        integer not null, -- millimes; positive = spend, negative = refund
+  date          date not null,
+  note          text,
+  created_at    timestamptz not null default now(),
+  constraint expenses_envelope_fk
+    foreign key (user_id, envelope_id)
+    references public.envelopes (user_id, id)
+    on delete cascade
+);
+
+-- Monthly income (so unassigned can be computed). One row per user per month.
+create table public.month_income (
+  user_id   uuid not null references auth.users (id) on delete cascade,
+  month     text not null check (month ~ '^\d{4}-\d{2}$'), -- "YYYY-MM"
+  income    integer not null check (income >= 0), -- millimes
+  primary key (user_id, month)
+);
+
+create index expenses_user_date_idx on public.expenses (user_id, date);
+create index envelopes_user_idx on public.envelopes (user_id);
+
+alter table public.envelopes enable row level security;
+alter table public.expenses enable row level security;
+alter table public.month_income enable row level security;
+
+create policy "envelopes_owner"
+  on public.envelopes for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+create policy "expenses_owner"
+  on public.expenses for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+create policy "month_income_owner"
+  on public.month_income for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
