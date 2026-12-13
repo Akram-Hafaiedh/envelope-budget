@@ -1,41 +1,33 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# Project rules
 
-## Expo has changed — do not trust your training data
+- Expo + TypeScript (strict) + Expo Router. Mobile-first, Android first.
+- Currency is TND. Store ALL money as integer millimes (1 TND = 1000 millimes). Never floats.
+- Business logic lives in `src/core` as pure functions with no React or Expo imports.
+  Every function there has unit tests.
+- Use `npx expo install` (not `npm install`) for Expo-related packages.
+- Build in small phases. Do one phase, stop, and tell me what to test.
+- Keep it simple: no extra libraries unless I ask.
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+## Budgeting model: envelopes
+- At the start of each month, income is assigned to envelopes (categories).
+- Each envelope shows: budgeted / spent / remaining.
+- Habitual expenses are envelopes that auto-fund each month.
+- Savings goals are envelopes too.
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+## Envelope rules (decided in Phase 1)
+- Level: ok under 80% used, warning from 80% to exactly 100%, over when spent > budgeted.
+- Pace alert: used% is more than 15 points ahead of the % of the month elapsed.
+- Pace alert is only shown while money is left and something was spent (a paid fixed bill is not a pace problem).
+- Moving money: only the unspent part of the source envelope can be moved.
+- Unassigned = income - sum of budgets. Negative means over-assigned.
+- Percentages are whole numbers, rounded down. Dates are "YYYY-MM-DD" strings.
+- Screens live in `src/app/` (Expo Router). Sample data is in `src/lib/sampleData.ts` until Phase 4.
+- Open: do unused amounts carry over to next month, or reset to zero? Not decided yet.
 
-## Commands
-
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
-
-```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
-```
-
-Run lint and typecheck before declaring any task done.
-
-## Navigation & Routing
-
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
-
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
-
-## Rules
-
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+## Phases
+0. Money core (`src/core/money.ts`)  <- done in v0
+1. Envelope math (`src/core/envelopes.ts`)  <- done in v1
+2. Local screen listing this month's envelopes (hardcoded data)  <- done in v2 (`src/app/envelopes.tsx`)
+3. Add-expense form
+4. Supabase: auth + sync
+5. Goals, quick text entry, sharing
