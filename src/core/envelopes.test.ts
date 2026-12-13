@@ -1,9 +1,11 @@
 import {
   Envelope,
   Expense,
+  addDays,
   daysInMonth,
   envelopeStatus,
   expensesInMonth,
+  isValidIsoDate,
   monthOf,
   monthStatuses,
   moveMoney,
@@ -191,5 +193,23 @@ describe("paceAlert", () => {
   it("does not alert once the envelope is used up or over (a paid fixed bill)", () => {
     expect(paceAlert(statusFor(groceries, 300000), "2026-12-13")).toBe(false);
     expect(paceAlert(statusFor(groceries, 320000), "2026-12-13")).toBe(false);
+  });
+});
+
+describe("addDays and isValidIsoDate", () => {
+  it("moves across month, year and leap-day boundaries", () => {
+    expect(addDays("2026-12-13", -1)).toBe("2026-12-12");
+    expect(addDays("2026-12-01", -1)).toBe("2026-11-30");
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
+    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+    expect(addDays("2026-12-13", 0)).toBe("2026-12-13");
+  });
+
+  it("validates dates without throwing", () => {
+    expect(isValidIsoDate("2026-12-13")).toBe(true);
+    expect(isValidIsoDate("2026-02-30")).toBe(false);
+    expect(isValidIsoDate("13/12/2026")).toBe(false);
+    expect(isValidIsoDate("")).toBe(false);
   });
 });

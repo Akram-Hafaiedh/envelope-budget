@@ -18,6 +18,8 @@ export interface Expense {
   amount: number;
   /** "YYYY-MM-DD" */
   date: string;
+  /** What it was, e.g. "taxi to work". Optional. */
+  note?: string;
 }
 
 /** ok: under 80% used. warning: 80% to 100% used. over: spent more than budgeted. */
@@ -68,6 +70,23 @@ export function daysInMonth(year: number, month: number): number {
 export function monthOf(isoDate: string): string {
   const { year, month } = parseDate(isoDate);
   return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+export function isValidIsoDate(iso: string): boolean {
+  try {
+    parseDate(iso);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Add (or subtract, with a negative number) whole days to an ISO date. */
+export function addDays(iso: string, days: number): string {
+  const { year, month, day } = parseDate(iso);
+  const d = new Date(Date.UTC(year, month - 1, day + days));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
 export function expensesInMonth(expenses: readonly Expense[], month: string): Expense[] {

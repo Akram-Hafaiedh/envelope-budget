@@ -22,12 +22,13 @@
 - Unassigned = income - sum of budgets. Negative means over-assigned.
 - Percentages are whole numbers, rounded down. Dates are "YYYY-MM-DD" strings.
 - Screens live in `src/app/` (Expo Router). Sample data is in `src/lib/sampleData.ts` until Phase 4.
+- Until Phase 4 the app pretends today is 2026-12-13 (`SAMPLE_TODAY`) and expenses live in memory (`src/lib/budgetStore.ts`, read through `useBudget`). They vanish on restart.
 - Open: do unused amounts carry over to next month, or reset to zero? Not decided yet.
 
 ## Phases
 0. Money core (`src/core/money.ts`)  <- done in v0
 1. Envelope math (`src/core/envelopes.ts`)  <- done in v1
 2. Local screen listing this month's envelopes (hardcoded data)  <- done in v2 (`src/app/envelopes.tsx`)
-3. Add-expense form
+3. Add-expense form  <- done in v3 (`src/app/add-expense.tsx`, `src/core/expenseForm.ts`)
 4. Supabase: auth + sync
 5. Goals, quick text entry, sharing
