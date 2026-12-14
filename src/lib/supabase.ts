@@ -35,6 +35,7 @@ export type Database = {
           budgeted?: number;
           created_at?: string;
         };
+        Relationships: [];
       };
       expenses: {
         Row: {
@@ -64,6 +65,7 @@ export type Database = {
           note?: string | null;
           created_at?: string;
         };
+        Relationships: [];
       };
       month_income: {
         Row: {
@@ -81,8 +83,13 @@ export type Database = {
           month?: string;
           income?: number;
         };
+        Relationships: [];
       };
     };
+    Views: { [_ in never]: never };
+    Functions: { [_ in never]: never };
+    Enums: { [_ in never]: never };
+    CompositeTypes: { [_ in never]: never };
   };
 };
 

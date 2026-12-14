@@ -73,11 +73,18 @@ export async function signIn(email: string, password: string): Promise<{ error: 
   return { error: error?.message ?? null };
 }
 
-export async function signUp(email: string, password: string): Promise<{ error: string | null }> {
+export interface SignUpResult {
+  error: string | null;
+  /** True when the account was created but the person must confirm their email before signing in. */
+  needsConfirmation: boolean;
+}
+
+export async function signUp(email: string, password: string): Promise<SignUpResult> {
   const supabase = getSupabase();
-  if (!supabase) return { error: "Supabase is not configured" };
-  const { error } = await supabase.auth.signUp({ email, password });
-  return { error: error?.message ?? null };
+  if (!supabase) return { error: "Supabase is not configured", needsConfirmation: false };
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  // With email confirmation switched off Supabase returns a session straight away.
+  return { error: error?.message ?? null, needsConfirmation: !error && !data.session };
 }
 
 export async function signOut(): Promise<void> {

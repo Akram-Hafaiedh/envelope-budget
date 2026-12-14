@@ -10,6 +10,22 @@ npx expo start          # scan the QR code with Expo Go
 npx expo start --tunnel # if your Wi-Fi blocks the connection
 ```
 
+## Supabase (optional until sync is built)
+
+Without keys the app runs on sample data. To sign in:
+
+1. Create a project at supabase.com. In **SQL Editor**, paste `supabase/schema.sql` and run it once.
+   (If you created your tables before 2026-12-13, run `supabase/migrations/2026-12-13-envelope-primary-key.sql` instead.)
+2. Copy `.env.example` to `.env` and fill in **Project URL** and the **anon / publishable key**
+   (Project Settings > API). Never put the `service_role` key in the app.
+3. Restart with a cleared cache so Expo picks up the variables: `npx expo start -c`
+
+The first time you sign in, your account is given starter envelopes. Expenses you add are saved to your Supabase project;
+pull down on the envelopes screen to reload them (for example after adding one from another device).
+
+If you turned on "Confirm email" in Supabase (Authentication > Providers > Email), new accounts must click the link in
+their email before signing in.
+
 ## Test the core logic
 
 ```bash
@@ -18,6 +34,8 @@ npx jest
 
 ## Structure
 
-- `app/`        screens (Expo Router)
+- `src/app/`    screens (Expo Router)
 - `src/core/`   pure TypeScript logic, no React
-- `src/components/`, `src/hooks/`, `src/lib/`  UI and integrations (later phases)
+- `src/hooks/`, `src/lib/`  state, auth and the Supabase client
+- `src/components/`  shared UI (none yet)
+- `supabase/`   database schema and migrations

@@ -22,7 +22,11 @@
 - Unassigned = income - sum of budgets. Negative means over-assigned.
 - Percentages are whole numbers, rounded down. Dates are "YYYY-MM-DD" strings.
 - Screens live in `src/app/` (Expo Router). Sample data is in `src/lib/sampleData.ts` until Phase 4.
-- Until Phase 4 the app pretends today is 2026-12-13 (`SAMPLE_TODAY`) and expenses live in memory (`src/lib/budgetStore.ts`, read through `useBudget`). They vanish on restart.
+- Signed out, the app shows sample data in memory and pretends today is 2026-12-13 (`SAMPLE_TODAY`).
+- Signed in (step 4.2): `src/lib/sync.ts` connects sign-in to `src/lib/budgetStore.ts`, which loads through a `BudgetApi` (`src/lib/budgetApi.ts`, the only file that queries Supabase). Screens read it through `useBudget` and never call Supabase.
+- Synced mode uses the device's date and loads only the current month's expenses. Saving an expense goes to the database first, so it needs a connection; a failure is shown and nothing unsaved appears.
+- A new account gets the starter envelopes (the sample ones) and the sample income until there are screens to edit them. A month with no income row uses the latest earlier month's income.
+- Budgets are per envelope, not per month, so unused money does not carry over: each month starts from the same budgets.
 - Open: do unused amounts carry over to next month, or reset to zero? Not decided yet.
 
 ## Phases
@@ -30,5 +34,5 @@
 1. Envelope math (`src/core/envelopes.ts`)  <- done in v1
 2. Local screen listing this month's envelopes (hardcoded data)  <- done in v2 (`src/app/envelopes.tsx`)
 3. Add-expense form  <- done in v3 (`src/app/add-expense.tsx`, `src/core/expenseForm.ts`)
-4. Supabase: auth + sync
+4. Supabase: auth + sync  <- 4.1 sign-in and 4.2 load + save expenses done; next: edit envelopes and income, live updates between devices
 5. Goals, quick text entry, sharing

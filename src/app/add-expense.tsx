@@ -8,28 +8,37 @@ import { formatTND } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
 import { useTheme } from "../hooks/useTheme";
 import { addExpense } from "../lib/budgetStore";
-import { SAMPLE_MONTH, SAMPLE_TODAY } from "../lib/sampleData";
 
 export default function AddExpenseScreen() {
     const c = useTheme();
     const router = useRouter();
-    const { envelopes, expenses } = useBudget();
+    const { envelopes, expenses, today, month } = useBudget();
 
     const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
     const [envelopeId, setEnvelopeId] = useState<string | null>(null);
-    const [date, setDate] = useState(SAMPLE_TODAY);
+    const [date, setDate] = useState(today);
     const [errors, setErrors] = useState<ExpenseFormErrors>({});
+    const [busy, setBusy] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
 
-    const selected = monthStatuses(envelopes, expenses, SAMPLE_MONTH).find((s) => s.id === envelopeId);
+    const selected = monthStatuses(envelopes, expenses, month).find((s) => s.id === envelopeId);
 
-    function save() {
+    async function save() {
+        if (busy) return;
         const result = validateExpenseForm({ amount, envelopeId, date, note }, envelopes);
         if (!result.ok) {
             setErrors(result.errors);
             return;
         }
-        addExpense(result.expense);
+        setBusy(true);
+        setSaveError(null);
+        const saved = await addExpense(result.expense);
+        setBusy(false);
+        if (!saved.ok) {
+            setSaveError(saved.error);
+            return;
+        }
         if (router.canGoBack()) router.back();
         else router.replace("/envelopes");
     }
@@ -103,15 +112,15 @@ export default function AddExpenseScreen() {
 
             <Text style={[styles.label, { color: c.muted }]}>Date</Text>
             <View style={styles.chips}>
-                <Pressable style={chip(date === SAMPLE_TODAY)} onPress={() => setDate(SAMPLE_TODAY)} accessibilityRole="button">
-                    <Text style={chipText(date === SAMPLE_TODAY)}>Today</Text>
+                <Pressable style={chip(date === today)} onPress={() => setDate(today)} accessibilityRole="button">
+                    <Text style={chipText(date === today)}>Today</Text>
                 </Pressable>
                 <Pressable
-                    style={chip(date === addDays(SAMPLE_TODAY, -1))}
-                    onPress={() => setDate(addDays(SAMPLE_TODAY, -1))}
+                    style={chip(date === addDays(today, -1))}
+                    onPress={() => setDate(addDays(today, -1))}
                     accessibilityRole="button"
                 >
-                    <Text style={chipText(date === addDays(SAMPLE_TODAY, -1))}>Yesterday</Text>
+                    <Text style={chipText(date === addDays(today, -1))}>Yesterday</Text>
                 </Pressable>
             </View>
             <TextInput
@@ -129,8 +138,15 @@ export default function AddExpenseScreen() {
             />
             {errors.date ? <Text style={[styles.error, { color: c.over }]}>{errors.date}</Text> : null}
 
-            <Pressable style={[styles.save, { backgroundColor: c.accent }]} onPress={save} accessibilityRole="button">
-                <Text style={[styles.saveText, { color: c.onAccent }]}>Save expense</Text>
+            {saveError ? <Text style={[styles.error, { color: c.over }]}>Could not save: {saveError}</Text> : null}
+
+            <Pressable
+                style={[styles.save, { backgroundColor: c.accent, opacity: busy ? 0.6 : 1 }]}
+                onPress={save}
+                disabled={busy}
+                accessibilityRole="button"
+            >
+                <Text style={[styles.saveText, { color: c.onAccent }]}>{busy ? "Saving..." : "Save expense"}</Text>
             </Pressable>
         </ScrollView>
     );

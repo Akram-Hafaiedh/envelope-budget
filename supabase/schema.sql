@@ -5,12 +5,12 @@
 -- Envelopes: one row per category for the current budget period.
 -- (Multi-month history and carry-over come later; this matches the Phase 3 model.)
 create table public.envelopes (
-  id          text primary key,
+  id          text not null,
   user_id     uuid not null references auth.users (id) on delete cascade,
   name        text not null,
   budgeted    integer not null check (budgeted >= 0), -- millimes
   created_at  timestamptz not null default now(),
-  unique (user_id, id)
+  primary key (user_id, id) -- per user, so two users can both have a "rent" envelope
 );
 
 -- Expenses belong to a user and an envelope.

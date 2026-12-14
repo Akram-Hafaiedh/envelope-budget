@@ -1,4 +1,4 @@
-import { Stack, useRouter } from "expo-router";
+import { Redirect, Stack, useRouter } from "expo-router";
 import { useState } from "react";
 import {
     ActivityIndicator,
@@ -27,7 +27,7 @@ export default function LoginScreen() {
 
     // Already signed in → go to envelopes.
     if (!authLoading && session) {
-        router.replace("/envelopes");
+        return <Redirect href="/envelopes" />;
     }
 
     async function submit() {
@@ -39,13 +39,23 @@ export default function LoginScreen() {
             return;
         }
         setBusy(true);
-        const result = mode === "signin" ? await signIn(e, password) : await signUp(e, password);
+        if (mode === "signin") {
+            const result = await signIn(e, password);
+            setBusy(false);
+            if (result.error) {
+                setError(result.error);
+                return;
+            }
+            router.replace("/envelopes");
+            return;
+        }
+        const result = await signUp(e, password);
         setBusy(false);
         if (result.error) {
             setError(result.error);
             return;
         }
-        if (mode === "signup") {
+        if (result.needsConfirmation) {
             setInfo("Check your email to confirm the account, then sign in.");
             setMode("signin");
             return;

@@ -1,5 +1,5 @@
 import { Link, Stack } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import {
   EnvelopeStatus,
@@ -14,7 +14,7 @@ import { formatTND } from "../core/money";
 import { signOut, useAuth } from "../hooks/useAuth";
 import { useBudget } from "../hooks/useBudget";
 import { useTheme } from "../hooks/useTheme";
-import { SAMPLE_INCOME, SAMPLE_MONTH, SAMPLE_TODAY } from "../lib/sampleData";
+import { refresh } from "../lib/budgetStore";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -35,18 +35,24 @@ function statusLabel(s: EnvelopeStatus): string | null {
 
 export default function EnvelopesScreen() {
   const c = useTheme();
-  const { envelopes, expenses } = useBudget();
+  const { envelopes, expenses, income, today, month, source, loading, error } = useBudget();
   const { session, isConfigured } = useAuth();
-  const statuses = monthStatuses(envelopes, expenses, SAMPLE_MONTH);
+  const statuses = monthStatuses(envelopes, expenses, month);
   const sum = totals(statuses);
-  const free = unassigned(SAMPLE_INCOME, envelopes);
-  const recent = expensesInMonth(expenses, SAMPLE_MONTH)
+  const free = unassigned(income, envelopes);
+  const recent = expensesInMonth(expenses, month)
     .reverse()
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 6);
 
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={{ backgroundColor: c.bg }}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        source === "synced" ? <RefreshControl refreshing={loading} onRefresh={() => refresh()} /> : undefined
+      }
+    >
       <Stack.Screen
         options={{
           title: "Envelopes",
@@ -58,11 +64,23 @@ export default function EnvelopesScreen() {
         }}
       />
 
+      {error ? (
+        <View style={[styles.card, { backgroundColor: c.card }]}>
+          <Text style={[styles.small, { color: c.over }]}>Could not reach your budget: {error}</Text>
+          <Pressable onPress={() => refresh()} accessibilityRole="button">
+            <Text style={[styles.small, { color: c.accent, fontWeight: "600" }]}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {source === "synced" && loading && envelopes.length === 0 ? (
+        <Text style={[styles.small, { color: c.muted }]}>Loading your budget...</Text>
+      ) : null}
+
       <View style={[styles.card, { backgroundColor: c.card }]}>
         <View style={styles.rowBetween}>
-          <Text style={[styles.month, { color: c.text }]}>{monthLabel(SAMPLE_MONTH)}</Text>
+          <Text style={[styles.month, { color: c.text }]}>{monthLabel(month)}</Text>
           <Text style={[styles.tag, { color: c.muted, borderColor: c.track }]}>
-            {session ? "Local only (sync next)" : "Sample data"}
+            {source === "synced" ? "Synced" : "Sample data"}
           </Text>
         </View>
         <View style={styles.rowBetween}>
@@ -80,7 +98,7 @@ export default function EnvelopesScreen() {
       {statuses.map((s) => {
         const color = c[s.level];
         const label = statusLabel(s);
-        const fast = paceAlert(s, SAMPLE_TODAY);
+        const fast = paceAlert(s, today);
         return (
           <View key={s.id} style={[styles.card, { backgroundColor: c.card }]}>
             <View style={styles.rowBetween}>
@@ -103,7 +121,7 @@ export default function EnvelopesScreen() {
             </Text>
             {fast ? (
               <Text style={[styles.small, { color: c.warning }]}>
-                Spending faster than the month: {s.usedPercent}% used, {pace(s, SAMPLE_TODAY).elapsedPercent}% of the month gone.
+                Spending faster than the month: {s.usedPercent}% used, {pace(s, today).elapsedPercent}% of the month gone.
               </Text>
             ) : null}
           </View>
@@ -112,6 +130,9 @@ export default function EnvelopesScreen() {
 
       <View style={[styles.card, { backgroundColor: c.card }]}>
         <Text style={[styles.name, { color: c.text }]}>Recent expenses</Text>
+        {recent.length === 0 ? (
+          <Text style={[styles.small, { color: c.muted }]}>No expenses yet this month. Tap Add expense.</Text>
+        ) : null}
         {recent.map((e) => {
           const envelopeName = envelopes.find((x) => x.id === e.envelopeId)?.name ?? "";
           return (
@@ -141,7 +162,7 @@ export default function EnvelopesScreen() {
             </>
           ) : (
             <Link href="/login" style={[styles.small, { color: c.accent, fontWeight: "600" }]}>
-              Sign in to prepare sync
+              Sign in to sync
             </Link>
           )}
         </View>
