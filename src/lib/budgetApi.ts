@@ -4,6 +4,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Envelope, Expense } from "../core/envelopes";
+import type { EnvelopeValues } from "../core/envelopeForm";
 import type { NewExpense } from "../core/expenseForm";
 import { nextMonth } from "../core/months";
 import { envelopeFromRow, expenseFromRow } from "../core/rows";
@@ -22,7 +23,16 @@ export interface BudgetApi {
   /** First sign-in only: create the starter envelopes and the month's income. Safe to run twice. */
   seed(userId: string, month: string, envelopes: readonly Envelope[], income: number): Promise<void>;
   insertExpense(userId: string, expense: NewExpense): Promise<Expense>;
+  /** Step 4.3. `id` is chosen by the app. Fails when the person already has an envelope with this id. */
+  insertEnvelope(userId: string, envelope: Envelope): Promise<Envelope>;
+  updateEnvelope(userId: string, id: string, values: EnvelopeValues): Promise<Envelope>;
+  /** Refuses (throws HAS_EXPENSES_MESSAGE) when the envelope has any expense, in any month. */
+  deleteEnvelope(userId: string, id: string): Promise<void>;
+  /** Sets the income of one month, replacing what was there. */
+  setIncome(userId: string, month: string, income: number): Promise<void>;
 }
+
+export const HAS_EXPENSES_MESSAGE = "This envelope has expenses. Set its budget to 0 instead of deleting it.";
 
 function check<T>(result: { data: T | null; error: { message: string } | null }): T {
   if (result.error) throw new Error(result.error.message);
@@ -88,6 +98,42 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
         .select()
         .single();
       return expenseFromRow(check(result));
+    },
+
+    async insertEnvelope(userId, envelope) {
+      const result = await client
+        .from("envelopes")
+        .insert({ id: envelope.id, user_id: userId, name: envelope.name, budgeted: envelope.budgeted })
+        .select()
+        .single();
+      return envelopeFromRow(check(result));
+    },
+
+    async updateEnvelope(userId, id, values) {
+      const result = await client
+        .from("envelopes")
+        .update({ name: values.name, budgeted: values.budgeted })
+        .eq("user_id", userId)
+        .eq("id", id)
+        .select()
+        .single();
+      return envelopeFromRow(check(result));
+    },
+
+    async deleteEnvelope(userId, id) {
+      // Deleting an envelope would also delete its expenses (foreign key cascade), so look first.
+      const used = await client
+        .from("expenses")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("envelope_id", id);
+      if (used.error) throw new Error(used.error.message);
+      if ((used.count ?? 0) > 0) throw new Error(HAS_EXPENSES_MESSAGE);
+      check(await client.from("envelopes").delete().eq("user_id", userId).eq("id", id));
+    },
+
+    async setIncome(userId, month, income) {
+      check(await client.from("month_income").upsert({ user_id: userId, month, income }, { onConflict: "user_id,month" }));
     },
   };
 }

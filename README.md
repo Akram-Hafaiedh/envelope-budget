@@ -20,7 +20,7 @@ Without keys the app runs on sample data. To sign in:
    (Project Settings > API). Never put the `service_role` key in the app.
 3. Restart with a cleared cache so Expo picks up the variables: `npx expo start -c`
 
-The first time you sign in, your account is given starter envelopes. Expenses you add are saved to your Supabase project;
+The first time you sign in, your account is given starter envelopes; change them with Edit on each envelope, Add envelope, and Edit income. Expenses you add are saved to your Supabase project;
 pull down on the envelopes screen to reload them (for example after adding one from another device).
 
 If you turned on "Confirm email" in Supabase (Authentication > Providers > Email), new accounts must click the link in

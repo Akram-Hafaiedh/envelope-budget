@@ -1,0 +1,86 @@
+// Validation for the envelope and income forms (step 4.3). Pure TypeScript: no React, no Expo.
+
+import { Envelope } from "./envelopes";
+import { toMillimes } from "./money";
+
+export const MAX_NAME_LENGTH = 40;
+
+export interface EnvelopeFormInput {
+    /** What the person typed, e.g. "Groceries". */
+    name: string;
+    /** What the person typed, e.g. "450" or "12,5". */
+    budget: string;
+}
+
+export interface EnvelopeValues {
+    name: string;
+    /** Millimes. */
+    budgeted: number;
+}
+
+export type EnvelopeFormErrors = Partial<Record<"name" | "budget", string>>;
+export type EnvelopeFormResult = { ok: true; values: EnvelopeValues } | { ok: false; errors: EnvelopeFormErrors };
+
+/** `editingId` is the envelope being edited, so it may keep its own name. Null when adding. */
+export function validateEnvelopeForm(
+    input: EnvelopeFormInput,
+    envelopes: readonly Envelope[],
+    editingId: string | null,
+): EnvelopeFormResult {
+    const errors: EnvelopeFormErrors = {};
+
+    const name = input.name.trim().replace(/\s+/g, " ");
+    if (!name) {
+        errors.name = "Give the envelope a name";
+    } else if (name.length > MAX_NAME_LENGTH) {
+        errors.name = `Use at most ${MAX_NAME_LENGTH} characters`;
+    } else if (envelopes.some((e) => e.id !== editingId && e.name.toLowerCase() === name.toLowerCase())) {
+        errors.name = "You already have an envelope with this name";
+    }
+
+    let budgeted = 0;
+    try {
+        budgeted = toMillimes(input.budget);
+        if (budgeted < 0) errors.budget = "The budget cannot be negative";
+    } catch {
+        errors.budget = "Enter an amount like 450 or 12.500";
+    }
+
+    if (Object.keys(errors).length > 0) return { ok: false, errors };
+    return { ok: true, values: { name, budgeted } };
+}
+
+export type IncomeResult = { ok: true; income: number } | { ok: false; error: string };
+
+export function validateIncome(text: string): IncomeResult {
+    try {
+        const income = toMillimes(text);
+        if (income < 0) return { ok: false, error: "Income cannot be negative" };
+        return { ok: true, income };
+    } catch {
+        return { ok: false, error: "Enter an amount like 1800 or 1800.500" };
+    }
+}
+
+/** The id stored for a new envelope: its name in lowercase letters and digits, made unique among the existing ids. */
+export function envelopeIdFor(name: string, existing: readonly Envelope[]): string {
+    const base =
+        name
+            .normalize("NFD")
+            .replace(/[̀-ͯ]/g, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "envelope";
+    const taken = new Set(existing.map((e) => e.id));
+    if (!taken.has(base)) return base;
+    let n = 2;
+    while (taken.has(`${base}-${n}`)) n++;
+    return `${base}-${n}`;
+}
+
+/** 450000 -> "450.000", 12500 -> "12.500": the text to put back in an input when editing. */
+export function amountToText(millimes: number): string {
+    const abs = Math.abs(millimes);
+    const text = `${Math.floor(abs / 1000)}.${String(abs % 1000).padStart(3, "0")}`;
+    return millimes < 0 ? `-${text}` : text;
+}

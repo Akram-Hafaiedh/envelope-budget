@@ -84,6 +84,12 @@ export default function EnvelopesScreen() {
           </Text>
         </View>
         <View style={styles.rowBetween}>
+          <Text style={[styles.small, { color: c.muted }]}>Income {formatTND(income)}</Text>
+          <Link href="/edit-income" style={[styles.small, { color: c.accent, fontWeight: "600" }]}>
+            Edit income
+          </Link>
+        </View>
+        <View style={styles.rowBetween}>
           <Figure label="Budgeted" value={formatTND(sum.budgeted)} color={c.text} muted={c.muted} />
           <Figure label="Spent" value={formatTND(sum.spent)} color={c.text} muted={c.muted} />
           <Figure label="Left" value={formatTND(sum.remaining)} color={c.text} muted={c.muted} />
@@ -103,7 +109,15 @@ export default function EnvelopesScreen() {
           <View key={s.id} style={[styles.card, { backgroundColor: c.card }]}>
             <View style={styles.rowBetween}>
               <Text style={[styles.name, { color: c.text }]}>{s.name}</Text>
-              {label ? <Text style={[styles.pill, { color, borderColor: color }]}>{label}</Text> : null}
+              <View style={styles.row}>
+                {label ? <Text style={[styles.pill, { color, borderColor: color }]}>{label}</Text> : null}
+                <Link
+                  href={{ pathname: "/edit-envelope", params: { id: s.id } }}
+                  style={[styles.small, { color: c.accent, fontWeight: "600" }]}
+                >
+                  Edit
+                </Link>
+              </View>
             </View>
             <Text style={[styles.amount, { color: c.text }]}>
               {formatTND(s.spent)} <Text style={{ color: c.muted }}>of {formatTND(s.budgeted)}</Text>
@@ -127,6 +141,16 @@ export default function EnvelopesScreen() {
           </View>
         );
       })}
+
+      {source === "synced" && loading && envelopes.length === 0 ? null : (
+        <Link
+          href="/edit-envelope"
+          style={[styles.addEnvelope, { color: c.accent, borderColor: c.track }]}
+          accessibilityRole="button"
+        >
+          Add envelope
+        </Link>
+      )}
 
       <View style={[styles.card, { backgroundColor: c.card }]}>
         <Text style={[styles.name, { color: c.text }]}>Recent expenses</Text>
@@ -184,7 +208,17 @@ const styles = StyleSheet.create({
   content: { padding: 16, gap: 12 },
   card: { borderRadius: 12, padding: 16, gap: 8 },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12 },
   grow: { flex: 1 },
+  addEnvelope: {
+    fontSize: 15,
+    fontWeight: "600",
+    textAlign: "center",
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderRadius: 12,
+    paddingVertical: 14,
+  },
   month: { fontSize: 20, fontWeight: "600" },
   tag: { fontSize: 11, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
   figure: { gap: 2 },

@@ -1,6 +1,18 @@
 import { Envelope, Expense } from "../core/envelopes";
-import { BudgetApi } from "./budgetApi";
-import { addExpense, connect, disconnect, getState, refresh, resetStore, subscribe } from "./budgetStore";
+import { BudgetApi, HAS_EXPENSES_MESSAGE } from "./budgetApi";
+import {
+  addEnvelope,
+  addExpense,
+  connect,
+  disconnect,
+  getState,
+  refresh,
+  removeEnvelope,
+  resetStore,
+  setIncome,
+  subscribe,
+  updateEnvelope,
+} from "./budgetStore";
 import { SAMPLE_INCOME, sampleEnvelopes, sampleExpenses } from "./sampleData";
 
 const NOW = new Date(2026, 11, 13, 10, 0); // 13 December 2026, local time
@@ -29,6 +41,25 @@ function fakeApi(overrides: Partial<BudgetApi> = {}) {
       const saved: Expense = { ...expense, id: `db-${++n}` };
       db.expenses.push(saved);
       return saved;
+    },
+    async insertEnvelope(userId, envelope) {
+      calls.push(`insertEnvelope:${userId}:${envelope.id}`);
+      db.envelopes.push(envelope);
+      return envelope;
+    },
+    async updateEnvelope(userId, id, values) {
+      calls.push(`updateEnvelope:${userId}:${id}`);
+      db.envelopes = db.envelopes.map((e) => (e.id === id ? { ...e, ...values } : e));
+      return db.envelopes.find((e) => e.id === id) as Envelope;
+    },
+    async deleteEnvelope(userId, id) {
+      calls.push(`deleteEnvelope:${userId}:${id}`);
+      if (db.expenses.some((e) => e.envelopeId === id)) throw new Error(HAS_EXPENSES_MESSAGE);
+      db.envelopes = db.envelopes.filter((e) => e.id !== id);
+    },
+    async setIncome(userId, month, income) {
+      calls.push(`setIncome:${userId}:${month}`);
+      db.income = income;
     },
     ...overrides,
   };
@@ -264,5 +295,142 @@ describe("disconnect", () => {
     await connect(api, "u1", NOW);
     expect(calls.filter((c) => c.startsWith("load")).length).toBeGreaterThanOrEqual(2);
     expect(getState().source).toBe("synced");
+  });
+});
+
+describe("editing envelopes and income: sample mode", () => {
+  it("adds, renames, re-budgets and deletes in memory", async () => {
+    expect(await addEnvelope({ name: "Gifts", budgeted: 20000 })).toEqual({ ok: true });
+    expect(getState().envelopes.at(-1)).toEqual({ id: "gifts", name: "Gifts", budgeted: 20000 });
+
+    expect(await updateEnvelope("gifts", { name: "Presents", budgeted: 30000 })).toEqual({ ok: true });
+    expect(getState().envelopes.at(-1)).toEqual({ id: "gifts", name: "Presents", budgeted: 30000 });
+
+    expect(await removeEnvelope("gifts")).toEqual({ ok: true });
+    expect(getState().envelopes.some((e) => e.id === "gifts")).toBe(false);
+  });
+
+  it("changes the income", async () => {
+    expect(await setIncome(2000000)).toEqual({ ok: true });
+    expect(getState().income).toBe(2000000);
+  });
+
+  it("refuses to delete an envelope that has expenses", async () => {
+    const withExpense = sampleExpenses[0].envelopeId;
+    expect(await removeEnvelope(withExpense)).toEqual({ ok: false, error: HAS_EXPENSES_MESSAGE });
+    expect(getState().envelopes.some((e) => e.id === withExpense)).toBe(true);
+  });
+
+  it("does not touch the sample data array itself", async () => {
+    await addEnvelope({ name: "Gifts", budgeted: 1000 });
+    expect(sampleEnvelopes.some((e) => e.id === "gifts")).toBe(false);
+  });
+
+  it("reports an unknown envelope on update", async () => {
+    expect(await updateEnvelope("nope", { name: "X", budgeted: 1 })).toMatchObject({ ok: false });
+  });
+});
+
+describe("editing envelopes and income: synced mode", () => {
+  async function signedIn(overrides: Partial<BudgetApi> = {}) {
+    const f = fakeApi(overrides);
+    f.db.envelopes = [
+      { id: "rent", name: "Rent", budgeted: 450000 },
+      { id: "fun", name: "Fun", budgeted: 100000 },
+    ];
+    f.db.income = 1800000;
+    await connect(f.api, "u1", NOW);
+    return f;
+  }
+
+  it("saves a new envelope in the database, then shows it", async () => {
+    const { calls, db } = await signedIn();
+    expect(await addEnvelope({ name: "Phone bill", budgeted: 25000 })).toEqual({ ok: true });
+    expect(calls).toContain("insertEnvelope:u1:phone-bill");
+    expect(db.envelopes.map((e) => e.id)).toContain("phone-bill");
+    expect(getState().envelopes.map((e) => e.id)).toEqual(["rent", "fun", "phone-bill"]);
+  });
+
+  it("does not show an envelope the database refused", async () => {
+    await signedIn({
+      insertEnvelope: async () => {
+        throw new Error("duplicate key");
+      },
+    });
+    expect(await addEnvelope({ name: "Phone", budgeted: 1 })).toEqual({ ok: false, error: "duplicate key" });
+    expect(getState().envelopes.map((e) => e.id)).toEqual(["rent", "fun"]);
+  });
+
+  it("updates an envelope", async () => {
+    const { calls } = await signedIn();
+    expect(await updateEnvelope("fun", { name: "Fun money", budgeted: 120000 })).toEqual({ ok: true });
+    expect(calls).toContain("updateEnvelope:u1:fun");
+    expect(getState().envelopes[1]).toEqual({ id: "fun", name: "Fun money", budgeted: 120000 });
+  });
+
+  it("keeps the old values when the update is refused", async () => {
+    await signedIn({
+      updateEnvelope: async () => {
+        throw new Error("offline");
+      },
+    });
+    expect(await updateEnvelope("fun", { name: "X", budgeted: 1 })).toEqual({ ok: false, error: "offline" });
+    expect(getState().envelopes[1]).toEqual({ id: "fun", name: "Fun", budgeted: 100000 });
+  });
+
+  it("deletes an envelope with no expenses", async () => {
+    const { calls } = await signedIn();
+    expect(await removeEnvelope("fun")).toEqual({ ok: true });
+    expect(calls).toContain("deleteEnvelope:u1:fun");
+    expect(getState().envelopes.map((e) => e.id)).toEqual(["rent"]);
+  });
+
+  it("keeps an envelope whose old expenses only the database knows about", async () => {
+    // The store only holds this month's expenses; an older one still blocks the delete in the database.
+    await signedIn({
+      deleteEnvelope: async () => {
+        throw new Error(HAS_EXPENSES_MESSAGE);
+      },
+    });
+    expect(await removeEnvelope("fun")).toEqual({ ok: false, error: HAS_EXPENSES_MESSAGE });
+    expect(getState().envelopes.map((e) => e.id)).toEqual(["rent", "fun"]);
+  });
+
+  it("sets the income of the current month", async () => {
+    const { calls, db } = await signedIn();
+    expect(await setIncome(2000000)).toEqual({ ok: true });
+    expect(calls).toContain("setIncome:u1:2026-12");
+    expect(db.income).toBe(2000000);
+    expect(getState().income).toBe(2000000);
+  });
+
+  it("ignores a save that finishes after sign-out", async () => {
+    const gate = deferred<void>();
+    await signedIn({ setIncome: () => gate.promise });
+    const pending = setIncome(5);
+    disconnect();
+    gate.resolve();
+    await pending;
+    expect(getState().source).toBe("sample");
+    expect(getState().income).toBe(SAMPLE_INCOME);
+  });
+
+  it("edits locally again after sign-out", async () => {
+    await signedIn();
+    disconnect();
+    // After sign-out the store is in sample mode again, so edits are local and succeed.
+    expect(await setIncome(1)).toEqual({ ok: true });
+  });
+});
+
+describe("starter envelopes", () => {
+  it("are not created again for someone who deleted all their envelopes", async () => {
+    const f = fakeApi();
+    f.db.envelopes = [];
+    f.db.income = 1800000;
+    await connect(f.api, "u9", NOW);
+    expect(f.calls.some((c) => c.startsWith("seed:"))).toBe(false);
+    expect(getState().envelopes).toEqual([]);
+    expect(getState().income).toBe(1800000);
   });
 });

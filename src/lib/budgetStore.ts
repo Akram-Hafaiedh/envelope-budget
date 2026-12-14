@@ -3,10 +3,11 @@
 // Signed in: loaded from Supabase through a BudgetApi, and new expenses are saved there first.
 // Screens read it through useBudget and never talk to Supabase themselves.
 
+import { EnvelopeValues, envelopeIdFor } from "../core/envelopeForm";
 import { Envelope, Expense, monthOf } from "../core/envelopes";
 import { NewExpense } from "../core/expenseForm";
 import { toIsoDate } from "../core/months";
-import { BudgetApi } from "./budgetApi";
+import { BudgetApi, HAS_EXPENSES_MESSAGE } from "./budgetApi";
 import { SAMPLE_INCOME, SAMPLE_MONTH, SAMPLE_TODAY, sampleEnvelopes, sampleExpenses } from "./sampleData";
 
 export type Source = "sample" | "synced";
@@ -27,7 +28,7 @@ export interface BudgetState {
 
 export type AddResult = { ok: true; expense: Expense } | { ok: false; error: string };
 
-// A new account starts with these envelopes until there is a screen to edit them.
+// A new account starts with these envelopes; the person edits them from the envelopes screen.
 const STARTER_ENVELOPES: readonly Envelope[] = sampleEnvelopes;
 const STARTER_INCOME = SAMPLE_INCOME;
 
@@ -71,7 +72,9 @@ export function subscribe(listener: () => void): () => void {
 async function loadInto(run: number, uid: string, theApi: BudgetApi, today: string, month: string): Promise<void> {
   try {
     let data = await theApi.load(uid, month);
-    if (data.envelopes.length === 0) {
+    // Only a brand-new account has neither envelopes nor income: someone who deleted every envelope on purpose
+    // must not get the starter ones back.
+    if (data.envelopes.length === 0 && data.income === 0) {
       await theApi.seed(uid, month, STARTER_ENVELOPES, STARTER_INCOME);
       data = await theApi.load(uid, month);
     }
@@ -133,6 +136,77 @@ export async function addExpense(input: NewExpense): Promise<AddResult> {
   const expense: Expense = { ...input, id: `local-${nextLocalId++}` };
   set({ ...state, expenses: [...state.expenses, expense] });
   return { ok: true, expense };
+}
+
+export type SaveResult = { ok: true } | { ok: false; error: string };
+
+/** Synced: runs a save against the database; the state changes only when it worked and the person is still the same. */
+async function saved(
+  save: (theApi: BudgetApi, uid: string) => Promise<void>,
+  apply: () => BudgetState,
+): Promise<SaveResult> {
+  if (!api || !userId) return { ok: false, error: "You are signed out" };
+  const forEpoch = epoch;
+  try {
+    await save(api, userId);
+    if (forEpoch === epoch) set(apply());
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: messageOf(e) };
+  }
+}
+
+export async function addEnvelope(values: EnvelopeValues): Promise<SaveResult> {
+  const envelope: Envelope = { id: envelopeIdFor(values.name, state.envelopes), ...values };
+  if (state.source !== "synced") {
+    set({ ...state, envelopes: [...state.envelopes, envelope] });
+    return { ok: true };
+  }
+  return saved(
+    async (a, uid) => {
+      await a.insertEnvelope(uid, envelope);
+    },
+    () => ({ ...state, envelopes: [...state.envelopes, envelope] }),
+  );
+}
+
+export async function updateEnvelope(id: string, values: EnvelopeValues): Promise<SaveResult> {
+  const change = (): BudgetState => ({
+    ...state,
+    envelopes: state.envelopes.map((e) => (e.id === id ? { ...e, ...values } : e)),
+  });
+  if (!state.envelopes.some((e) => e.id === id)) return { ok: false, error: "This envelope no longer exists" };
+  if (state.source !== "synced") {
+    set(change());
+    return { ok: true };
+  }
+  return saved(async (a, uid) => {
+    await a.updateEnvelope(uid, id, values);
+  }, change);
+}
+
+/** An envelope that has expenses cannot be deleted: its budget can be set to 0 instead. */
+export async function removeEnvelope(id: string): Promise<SaveResult> {
+  const change = (): BudgetState => ({ ...state, envelopes: state.envelopes.filter((e) => e.id !== id) });
+  if (state.expenses.some((e) => e.envelopeId === id)) return { ok: false, error: HAS_EXPENSES_MESSAGE };
+  if (state.source !== "synced") {
+    set(change());
+    return { ok: true };
+  }
+  return saved((a, uid) => a.deleteEnvelope(uid, id), change);
+}
+
+/** Income of the current month. */
+export async function setIncome(income: number): Promise<SaveResult> {
+  if (state.source !== "synced") {
+    set({ ...state, income });
+    return { ok: true };
+  }
+  const month = state.month;
+  return saved(
+    (a, uid) => a.setIncome(uid, month, income),
+    () => ({ ...state, income }),
+  );
 }
 
 /** For tests. */

@@ -1,7 +1,7 @@
-import { supabaseApi } from "./budgetApi";
+import { HAS_EXPENSES_MESSAGE, supabaseApi } from "./budgetApi";
 
 type Call = { method: string; args: unknown[] };
-type Result = { data: unknown; error: { message: string } | null };
+type Result = { data: unknown; error: { message: string } | null; count?: number };
 
 /** A recording stand-in for the Supabase client. Each table answers with whatever its handler returns. */
 function fakeClient(handlers: Record<string, (calls: Call[]) => Result>) {
@@ -145,5 +145,87 @@ describe("supabaseApi.insertExpense", () => {
         await expect(
             supabaseApi(client).insertExpense("u1", { envelopeId: "nope", amount: 1, date: "2026-12-13" }),
         ).rejects.toThrow("violates foreign key constraint");
+    });
+});
+
+describe("supabaseApi.insertEnvelope", () => {
+    it("sends the chosen id with the owner and returns the saved envelope", async () => {
+        const { client, of } = fakeClient({
+            envelopes: () => ok({ id: "gifts", user_id: "u1", name: "Gifts", budgeted: 20000, created_at: "x" }),
+        });
+        const saved = await supabaseApi(client).insertEnvelope("u1", { id: "gifts", name: "Gifts", budgeted: 20000 });
+        const insert = of("envelopes")[0].find((c) => c.method === "insert")!;
+        expect(insert.args).toEqual([{ id: "gifts", user_id: "u1", name: "Gifts", budgeted: 20000 }]);
+        expect(saved).toEqual({ id: "gifts", name: "Gifts", budgeted: 20000 });
+    });
+
+    it("throws the database's message when the id is taken", async () => {
+        const { client } = fakeClient({ envelopes: () => ({ data: null, error: { message: "duplicate key value" } }) });
+        await expect(supabaseApi(client).insertEnvelope("u1", { id: "rent", name: "Rent", budgeted: 1 })).rejects.toThrow(
+            "duplicate key value",
+        );
+    });
+});
+
+describe("supabaseApi.updateEnvelope", () => {
+    it("changes only the name and budget of this person's envelope", async () => {
+        const { client, of } = fakeClient({
+            envelopes: () => ok({ id: "fun", user_id: "u1", name: "Fun money", budgeted: 120000, created_at: "x" }),
+        });
+        const saved = await supabaseApi(client).updateEnvelope("u1", "fun", { name: "Fun money", budgeted: 120000 });
+        const calls = of("envelopes")[0];
+        expect(calls.find((c) => c.method === "update")!.args).toEqual([{ name: "Fun money", budgeted: 120000 }]);
+        expect(has(calls, "eq", "user_id", "u1")).toBe(true);
+        expect(has(calls, "eq", "id", "fun")).toBe(true);
+        expect(saved).toEqual({ id: "fun", name: "Fun money", budgeted: 120000 });
+    });
+});
+
+describe("supabaseApi.deleteEnvelope", () => {
+    it("deletes an envelope that has no expenses", async () => {
+        const { client, of } = fakeClient({
+            expenses: () => ({ data: null, error: null, count: 0 }),
+            envelopes: () => ok(null),
+        });
+        await supabaseApi(client).deleteEnvelope("u1", "fun");
+        const count = of("expenses")[0];
+        expect(has(count, "eq", "user_id", "u1")).toBe(true);
+        expect(has(count, "eq", "envelope_id", "fun")).toBe(true);
+        const del = of("envelopes")[0];
+        expect(del.some((c) => c.method === "delete")).toBe(true);
+        expect(has(del, "eq", "user_id", "u1")).toBe(true);
+        expect(has(del, "eq", "id", "fun")).toBe(true);
+    });
+
+    it("refuses, and deletes nothing, when the envelope has expenses in any month", async () => {
+        const { client, of } = fakeClient({
+            expenses: () => ({ data: null, error: null, count: 3 }),
+            envelopes: () => ok(null),
+        });
+        await expect(supabaseApi(client).deleteEnvelope("u1", "fun")).rejects.toThrow(HAS_EXPENSES_MESSAGE);
+        expect(of("envelopes")).toHaveLength(0);
+    });
+
+    it("reports a failed look-up instead of deleting", async () => {
+        const { client, of } = fakeClient({
+            expenses: () => ({ data: null, error: { message: "offline" } }),
+            envelopes: () => ok(null),
+        });
+        await expect(supabaseApi(client).deleteEnvelope("u1", "fun")).rejects.toThrow("offline");
+        expect(of("envelopes")).toHaveLength(0);
+    });
+});
+
+describe("supabaseApi.setIncome", () => {
+    it("replaces the income of that month", async () => {
+        const { client, of } = fakeClient({ month_income: () => ok(null) });
+        await supabaseApi(client).setIncome("u1", "2026-12", 2000000);
+        const upsert = of("month_income")[0].find((c) => c.method === "upsert")!;
+        expect(upsert.args).toEqual([{ user_id: "u1", month: "2026-12", income: 2000000 }, { onConflict: "user_id,month" }]);
+    });
+
+    it("throws when the write is refused", async () => {
+        const { client } = fakeClient({ month_income: () => ({ data: null, error: { message: "denied" } }) });
+        await expect(supabaseApi(client).setIncome("u1", "2026-12", 1)).rejects.toThrow("denied");
     });
 });

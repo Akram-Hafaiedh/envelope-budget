@@ -25,7 +25,8 @@
 - Signed out, the app shows sample data in memory and pretends today is 2026-12-13 (`SAMPLE_TODAY`).
 - Signed in (step 4.2): `src/lib/sync.ts` connects sign-in to `src/lib/budgetStore.ts`, which loads through a `BudgetApi` (`src/lib/budgetApi.ts`, the only file that queries Supabase). Screens read it through `useBudget` and never call Supabase.
 - Synced mode uses the device's date and loads only the current month's expenses. Saving an expense goes to the database first, so it needs a connection; a failure is shown and nothing unsaved appears.
-- A new account gets the starter envelopes (the sample ones) and the sample income until there are screens to edit them. A month with no income row uses the latest earlier month's income.
+- A new account (no envelopes and no income) gets the starter envelopes (the sample ones) and the sample income; it can then edit them. Someone who deleted all their envelopes does not get the starter ones back. A month with no income row uses the latest earlier month's income.
+- Editing (step 4.3): add, rename, re-budget and delete envelopes, and set the current month's income, all through the store (same pessimistic saves). Envelope ids are slugs made from the name (`envelopeIdFor`). An envelope that has expenses in any month cannot be deleted (the foreign key would delete them too): set its budget to 0. Form rules live in `src/core/envelopeForm.ts`.
 - Budgets are per envelope, not per month, so unused money does not carry over: each month starts from the same budgets.
 - Open: do unused amounts carry over to next month, or reset to zero? Not decided yet.
 
@@ -34,5 +35,5 @@
 1. Envelope math (`src/core/envelopes.ts`)  <- done in v1
 2. Local screen listing this month's envelopes (hardcoded data)  <- done in v2 (`src/app/envelopes.tsx`)
 3. Add-expense form  <- done in v3 (`src/app/add-expense.tsx`, `src/core/expenseForm.ts`)
-4. Supabase: auth + sync  <- 4.1 sign-in and 4.2 load + save expenses done; next: edit envelopes and income, live updates between devices
+4. Supabase: auth + sync  <- 4.1 sign-in, 4.2 load + save expenses, 4.3 edit envelopes and income done; next: 4.4 live updates between devices
 5. Goals, quick text entry, sharing
