@@ -57,3 +57,7 @@ create policy "month_income_owner"
   on public.month_income for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- Live updates between devices (step 4.4): let Supabase Realtime announce changes to these tables.
+-- Row level security still applies: a signed-in person only receives their own rows.
+alter publication supabase_realtime add table public.envelopes, public.expenses, public.month_income;

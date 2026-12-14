@@ -4,6 +4,8 @@ import {
   addEnvelope,
   addExpense,
   connect,
+  QUIET_RELOAD_DELAY_MS,
+  refreshQuietly,
   disconnect,
   getState,
   refresh,
@@ -21,6 +23,7 @@ const NOW = new Date(2026, 11, 13, 10, 0); // 13 December 2026, local time
 function fakeApi(overrides: Partial<BudgetApi> = {}) {
   const db = { envelopes: [] as Envelope[], expenses: [] as Expense[], income: 0 };
   const calls: string[] = [];
+  const live = { subscribers: [] as { userId: string; onChange: () => void; stopped: boolean }[] };
   let n = 0;
   const api: BudgetApi = {
     async load(userId, month) {
@@ -61,9 +64,19 @@ function fakeApi(overrides: Partial<BudgetApi> = {}) {
       calls.push(`setIncome:${userId}:${month}`);
       db.income = income;
     },
+    subscribe(userId, onChange) {
+      calls.push(`subscribe:${userId}`);
+      const sub = { userId, onChange, stopped: false };
+      live.subscribers.push(sub);
+      return () => {
+        sub.stopped = true;
+      };
+    },
     ...overrides,
   };
-  return { api, db, calls };
+  /** The database tells every active subscriber that something changed. */
+  const emit = () => live.subscribers.filter((s) => !s.stopped).forEach((s) => s.onChange());
+  return { api, db, calls, live, emit };
 }
 
 function deferred<T>() {
@@ -432,5 +445,160 @@ describe("starter envelopes", () => {
     expect(f.calls.some((c) => c.startsWith("seed:"))).toBe(false);
     expect(getState().envelopes).toEqual([]);
     expect(getState().income).toBe(1800000);
+  });
+});
+
+describe("live updates", () => {
+  const loads = (calls: string[]) => calls.filter((c) => c.startsWith("load:")).length;
+  const later = () => jest.advanceTimersByTimeAsync(QUIET_RELOAD_DELAY_MS + 1);
+
+  async function signedIn(overrides: Partial<BudgetApi> = {}) {
+    const f = fakeApi(overrides);
+    f.db.envelopes = [{ id: "rent", name: "Rent", budgeted: 450000 }];
+    f.db.income = 1800000;
+    await connect(f.api, "u1", NOW);
+    return f;
+  }
+
+  beforeEach(() => jest.useFakeTimers({ now: NOW }));
+  afterEach(() => jest.useRealTimers());
+
+  it("listens once the budget is loaded, and not in sample mode", async () => {
+    expect(getState().source).toBe("sample");
+    const f = await signedIn();
+    expect(f.calls.filter((c) => c.startsWith("subscribe:"))).toEqual(["subscribe:u1"]);
+  });
+
+  it("does not listen twice after a refresh or a second connect for the same person", async () => {
+    const f = await signedIn();
+    await refresh(NOW);
+    await connect(f.api, "u1", NOW);
+    expect(f.live.subscribers).toHaveLength(1);
+  });
+
+  it("shows a change made on another device without a spinner or an error", async () => {
+    const f = await signedIn();
+    f.db.expenses.push({ id: "other-device", envelopeId: "rent", amount: 450000, date: "2026-12-12" });
+    f.emit();
+    expect(getState().expenses).toHaveLength(0); // not yet: waits for a quiet moment
+    await later();
+    expect(getState().expenses.map((e) => e.id)).toEqual(["other-device"]);
+    expect(getState()).toMatchObject({ loading: false, error: null, source: "synced" });
+  });
+
+  it("reloads once for a burst of changes", async () => {
+    const f = await signedIn();
+    const before = loads(f.calls);
+    f.emit();
+    f.emit();
+    f.emit();
+    await later();
+    expect(loads(f.calls) - before).toBe(1);
+  });
+
+  it("leaves the state object alone when nothing really changed (the echo of our own save)", async () => {
+    const f = await signedIn();
+    await addExpense({ envelopeId: "rent", amount: 1000, date: "2026-12-13" });
+    const shown = getState();
+    f.emit();
+    await later();
+    expect(getState()).toBe(shown);
+  });
+
+  it("keeps what is shown when the quiet reload fails", async () => {
+    const f = await signedIn();
+    const shown = getState();
+    f.api.load = async () => {
+      throw new Error("offline");
+    };
+    f.emit();
+    await later();
+    expect(getState()).toBe(shown);
+    expect(getState().error).toBeNull();
+  });
+
+  it("stops listening and drops a waiting reload on sign-out", async () => {
+    const f = await signedIn();
+    const before = loads(f.calls);
+    f.emit();
+    disconnect();
+    await later();
+    expect(f.live.subscribers[0].stopped).toBe(true);
+    expect(loads(f.calls)).toBe(before);
+    expect(getState().source).toBe("sample");
+  });
+
+  it("switches the subscription when another person signs in", async () => {
+    const f = await signedIn();
+    await connect(f.api, "u2", NOW);
+    expect(f.live.subscribers.map((s) => [s.userId, s.stopped])).toEqual([
+      ["u1", true],
+      ["u2", false],
+    ]);
+  });
+
+  it("does not let an older answer overwrite a save made on this device meanwhile", async () => {
+    const f = await signedIn();
+    const slow = deferred<Awaited<ReturnType<BudgetApi["load"]>>>();
+    const realLoad = f.api.load;
+    f.api.load = () => slow.promise; // the reload starts and waits
+    f.emit();
+    await later();
+    f.api.load = realLoad;
+    const saved = await addExpense({ envelopeId: "rent", amount: 5000, date: "2026-12-13", note: "new" });
+    expect(saved.ok).toBe(true);
+    slow.resolve({ envelopes: [{ id: "rent", name: "Rent", budgeted: 450000 }], expenses: [], income: 1800000 }); // from before the save
+    await later();
+    await later();
+    expect(getState().expenses.map((e) => e.note)).toEqual(["new"]); // the old answer was dropped, a new load found it
+  });
+
+  it("waits for a save in progress before applying a reload", async () => {
+    const gate = deferred<void>();
+    const f = await signedIn({
+      insertExpense: async (_u, e) => {
+        await gate.promise;
+        return { ...e, id: "db-1" };
+      },
+    });
+    const pending = addExpense({ envelopeId: "rent", amount: 1, date: "2026-12-13" });
+    f.emit();
+    await later();
+    expect(getState().expenses).toEqual([]);
+    gate.resolve();
+    expect((await pending).ok).toBe(true);
+    expect(getState().expenses.map((e) => e.id)).toEqual(["db-1"]);
+  });
+
+  it("does not show an envelope twice when the reload found it before the save finished", async () => {
+    const gate = deferred<void>();
+    const f = await signedIn({
+      insertEnvelope: async (_u, e) => {
+        await gate.promise;
+        return e;
+      },
+    });
+    const pending = addEnvelope({ name: "Gifts", budgeted: 1000 });
+    f.db.envelopes.push({ id: "gifts", name: "Gifts", budgeted: 1000 });
+    f.emit();
+    gate.resolve();
+    await pending;
+    await later();
+    await later();
+    expect(getState().envelopes.filter((e) => e.id === "gifts")).toHaveLength(1);
+  });
+
+  it("refreshQuietly also picks up a new day and month", async () => {
+    const f = await signedIn();
+    f.db.expenses.push({ id: "jan", envelopeId: "rent", amount: 1, date: "2027-01-02" });
+    await refreshQuietly(new Date(2027, 0, 3, 9, 0));
+    expect(getState()).toMatchObject({ today: "2027-01-03", month: "2027-01" });
+    expect(getState().expenses.map((e) => e.id)).toEqual(["jan"]);
+  });
+
+  it("refreshQuietly does nothing in sample mode", async () => {
+    const before = getState();
+    await refreshQuietly(NOW);
+    expect(getState()).toBe(before);
   });
 });

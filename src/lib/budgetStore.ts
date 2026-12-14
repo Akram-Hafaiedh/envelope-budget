@@ -49,6 +49,10 @@ let userId: string | null = null;
 let epoch = 0; // changes when the signed-in person changes
 let loadId = 0; // changes on every load, so an older answer cannot overwrite a newer one
 let nextLocalId = 1;
+let stopListening: (() => void) | null = null;
+let quietTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingSaves = 0; // saves of this device that are waiting for the database
+let localChanges = 0; // counts the saves of this device that finished
 const listeners = new Set<() => void>();
 
 function set(next: BudgetState): void {
@@ -80,15 +84,41 @@ async function loadInto(run: number, uid: string, theApi: BudgetApi, today: stri
     }
     if (run !== loadId) return;
     set({ ...state, ...data, today, month, source: "synced", loading: false, error: null });
+    startLive(uid, theApi);
   } catch (e) {
     if (run !== loadId) return;
     set({ ...state, loading: false, error: messageOf(e) });
   }
 }
 
+/** How long to wait after a change before reloading, so a burst of changes causes one reload. */
+export const QUIET_RELOAD_DELAY_MS = 300;
+
+function stopLive(): void {
+  if (quietTimer) clearTimeout(quietTimer);
+  quietTimer = null;
+  stopListening?.();
+  stopListening = null;
+}
+
+function scheduleQuietReload(): void {
+  if (quietTimer) clearTimeout(quietTimer);
+  quietTimer = setTimeout(() => {
+    quietTimer = null;
+    void refreshQuietly();
+  }, QUIET_RELOAD_DELAY_MS);
+}
+
+/** Step 4.4: after the first load, reload whenever the database says something changed. */
+function startLive(uid: string, theApi: BudgetApi): void {
+  if (stopListening) return;
+  stopListening = theApi.subscribe(uid, scheduleQuietReload);
+}
+
 /** Sign-in: load this person's budget. Calling it again for the same person (token refresh) does nothing. */
 export async function connect(newApi: BudgetApi, newUserId: string, now: Date = new Date()): Promise<void> {
   if (userId === newUserId && api === newApi && !state.error) return;
+  stopLive();
   epoch++;
   const run = ++loadId;
   api = newApi;
@@ -102,6 +132,7 @@ export async function connect(newApi: BudgetApi, newUserId: string, now: Date = 
 /** Sign-out: forget the person's data and go back to the sample. */
 export function disconnect(): void {
   const wasSynced = state.source === "synced";
+  stopLive();
   epoch++;
   loadId++;
   api = null;
@@ -118,11 +149,44 @@ export async function refresh(now: Date = new Date()): Promise<void> {
   await loadInto(run, userId, api, today, monthOf(today));
 }
 
+const sameBudget = (a: BudgetState, b: Pick<BudgetState, "envelopes" | "expenses" | "income">): boolean =>
+  a.income === b.income &&
+  JSON.stringify(a.envelopes) === JSON.stringify(b.envelopes) &&
+  JSON.stringify(a.expenses) === JSON.stringify(b.expenses);
+
+/**
+ * Load again without the loading spinner or an error card (a change made on another device, the app coming back
+ * to the front). Nothing happens if it fails: the next change or a pull to refresh tries again. It never overwrites
+ * a save of this device that is still in progress; it waits and reloads again instead.
+ */
+export async function refreshQuietly(now: Date = new Date()): Promise<void> {
+  if (!api || !userId || state.source !== "synced") return;
+  const run = loadId;
+  const forEpoch = epoch;
+  const changes = localChanges;
+  const today = toIsoDate(now);
+  const month = monthOf(today);
+  let data;
+  try {
+    data = await api.load(userId, month);
+  } catch {
+    return;
+  }
+  if (forEpoch !== epoch || run !== loadId) return; // another person signed in, or a normal load took over
+  if (pendingSaves > 0 || changes !== localChanges) {
+    scheduleQuietReload(); // this answer may be older than a save of this device
+    return;
+  }
+  if (sameBudget(state, data) && state.today === today && state.month === month) return;
+  set({ ...state, ...data, today, month });
+}
+
 /** Synced: saved in the database first, so a failure is reported and nothing is shown that was not saved. */
 export async function addExpense(input: NewExpense): Promise<AddResult> {
   if (state.source === "synced") {
     if (!api || !userId) return { ok: false, error: "You are signed out" };
     const forEpoch = epoch;
+    pendingSaves++;
     try {
       const expense = await api.insertExpense(userId, input);
       if (forEpoch === epoch && !state.expenses.some((e) => e.id === expense.id)) {
@@ -131,6 +195,9 @@ export async function addExpense(input: NewExpense): Promise<AddResult> {
       return { ok: true, expense };
     } catch (e) {
       return { ok: false, error: messageOf(e) };
+    } finally {
+      pendingSaves--;
+      localChanges++;
     }
   }
   const expense: Expense = { ...input, id: `local-${nextLocalId++}` };
@@ -147,12 +214,16 @@ async function saved(
 ): Promise<SaveResult> {
   if (!api || !userId) return { ok: false, error: "You are signed out" };
   const forEpoch = epoch;
+  pendingSaves++;
   try {
     await save(api, userId);
     if (forEpoch === epoch) set(apply());
     return { ok: true };
   } catch (e) {
     return { ok: false, error: messageOf(e) };
+  } finally {
+    pendingSaves--;
+    localChanges++;
   }
 }
 
@@ -166,7 +237,11 @@ export async function addEnvelope(values: EnvelopeValues): Promise<SaveResult> {
     async (a, uid) => {
       await a.insertEnvelope(uid, envelope);
     },
-    () => ({ ...state, envelopes: [...state.envelopes, envelope] }),
+    // A reload triggered by this very insert may have added it already.
+    () => ({
+      ...state,
+      envelopes: state.envelopes.some((e) => e.id === envelope.id) ? state.envelopes : [...state.envelopes, envelope],
+    }),
   );
 }
 
@@ -211,6 +286,9 @@ export async function setIncome(income: number): Promise<SaveResult> {
 
 /** For tests. */
 export function resetStore(): void {
+  stopLive();
+  pendingSaves = 0;
+  localChanges = 0;
   epoch++;
   loadId++;
   api = null;

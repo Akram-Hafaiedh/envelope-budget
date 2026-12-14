@@ -21,7 +21,9 @@ Without keys the app runs on sample data. To sign in:
 3. Restart with a cleared cache so Expo picks up the variables: `npx expo start -c`
 
 The first time you sign in, your account is given starter envelopes; change them with Edit on each envelope, Add envelope, and Edit income. Expenses you add are saved to your Supabase project;
-pull down on the envelopes screen to reload them (for example after adding one from another device).
+changes made on another device appear by themselves a moment later (pull down to reload by hand).
+Live updates need the tables in the Realtime publication: `schema.sql` does it for a new project; on an existing one run
+`supabase/migrations/2026-12-14-realtime.sql` once in the SQL editor.
 
 If you turned on "Confirm email" in Supabase (Authentication > Providers > Email), new accounts must click the link in
 their email before signing in.

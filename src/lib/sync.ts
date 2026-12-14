@@ -2,9 +2,10 @@
 // Does nothing when Supabase is not configured: the app stays on sample data.
 
 import { Session } from "@supabase/supabase-js";
+import { AppState } from "react-native";
 
 import { supabaseApi } from "./budgetApi";
-import { connect, disconnect } from "./budgetStore";
+import { connect, disconnect, refreshQuietly } from "./budgetStore";
 import { getSupabase } from "./supabase";
 
 let started = false;
@@ -23,4 +24,9 @@ export function ensureSync(): void {
 
     supabase.auth.getSession().then(({ data }) => apply(data.session));
     supabase.auth.onAuthStateChange((_event, session) => apply(session));
+
+    // Step 4.4: the phone may have been asleep and missed changes, and the day may have changed.
+    AppState.addEventListener("change", (status) => {
+        if (status === "active") void refreshQuietly();
+    });
 }

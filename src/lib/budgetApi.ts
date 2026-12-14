@@ -30,7 +30,14 @@ export interface BudgetApi {
   deleteEnvelope(userId: string, id: string): Promise<void>;
   /** Sets the income of one month, replacing what was there. */
   setIncome(userId: string, month: string, income: number): Promise<void>;
+  /**
+   * Step 4.4. Calls `onChange` whenever this person's envelopes, expenses or income change in the database
+   * (from any device, this one included), and after the connection came back. Returns the function that stops listening.
+   */
+  subscribe(userId: string, onChange: () => void): () => void;
 }
+
+const LIVE_TABLES = ["envelopes", "expenses", "month_income"] as const;
 
 export const HAS_EXPENSES_MESSAGE = "This envelope has expenses. Set its budget to 0 instead of deleting it.";
 
@@ -134,6 +141,24 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
 
     async setIncome(userId, month, income) {
       check(await client.from("month_income").upsert({ user_id: userId, month, income }, { onConflict: "user_id,month" }));
+    },
+
+    subscribe(userId, onChange) {
+      const channel = client.channel(`budget:${userId}`);
+      for (const table of LIVE_TABLES) {
+        channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `user_id=eq.${userId}` }, () => onChange());
+      }
+      // The first "SUBSCRIBED" is the connection just made (the data was loaded a moment ago). Later ones mean the
+      // connection dropped and came back, so changes may have been missed: ask for a reload.
+      let first = true;
+      channel.subscribe((status) => {
+        if (status !== "SUBSCRIBED") return;
+        if (first) first = false;
+        else onChange();
+      });
+      return () => {
+        void client.removeChannel(channel);
+      };
     },
   };
 }

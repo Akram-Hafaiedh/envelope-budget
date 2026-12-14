@@ -229,3 +229,78 @@ describe("supabaseApi.setIncome", () => {
         await expect(supabaseApi(client).setIncome("u1", "2026-12", 1)).rejects.toThrow("denied");
     });
 });
+
+describe("supabaseApi.subscribe", () => {
+    /** A recording stand-in for the Supabase realtime channel. */
+    function fakeRealtime() {
+        const state = {
+            names: [] as string[],
+            listeners: [] as { filter: any; callback: () => void }[],
+            status: null as null | ((s: string) => void),
+            removed: 0,
+        };
+        const channel: any = {
+            on(_type: string, filter: any, callback: () => void) {
+                state.listeners.push({ filter, callback });
+                return channel;
+            },
+            subscribe(cb: (s: string) => void) {
+                state.status = cb;
+                return channel;
+            },
+        };
+        const client: any = {
+            channel(name: string) {
+                state.names.push(name);
+                return channel;
+            },
+            removeChannel(c: unknown) {
+                if (c === channel) state.removed++;
+                return Promise.resolve("ok");
+            },
+        };
+        return { client, state };
+    }
+
+    it("listens to this person's three tables only", () => {
+        const { client, state } = fakeRealtime();
+        supabaseApi(client).subscribe("u1", () => {});
+        expect(state.names).toEqual(["budget:u1"]);
+        expect(state.listeners.map((l) => l.filter)).toEqual(
+            ["envelopes", "expenses", "month_income"].map((table) => ({
+                event: "*",
+                schema: "public",
+                table,
+                filter: "user_id=eq.u1",
+            })),
+        );
+    });
+
+    it("calls onChange for every change", () => {
+        const { client, state } = fakeRealtime();
+        const onChange = jest.fn();
+        supabaseApi(client).subscribe("u1", onChange);
+        state.listeners.forEach((l) => l.callback());
+        expect(onChange).toHaveBeenCalledTimes(3);
+    });
+
+    it("ignores the first connection, but asks for a reload when the connection comes back", () => {
+        const { client, state } = fakeRealtime();
+        const onChange = jest.fn();
+        supabaseApi(client).subscribe("u1", onChange);
+        state.status!("SUBSCRIBED");
+        expect(onChange).not.toHaveBeenCalled();
+        state.status!("CHANNEL_ERROR");
+        state.status!("TIMED_OUT");
+        expect(onChange).not.toHaveBeenCalled();
+        state.status!("SUBSCRIBED");
+        expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("removes the channel when stopped", () => {
+        const { client, state } = fakeRealtime();
+        const stop = supabaseApi(client).subscribe("u1", () => {});
+        stop();
+        expect(state.removed).toBe(1);
+    });
+});
