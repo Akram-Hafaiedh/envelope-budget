@@ -61,3 +61,19 @@ create policy "month_income_owner"
 -- Live updates between devices (step 4.4): let Supabase Realtime announce changes to these tables.
 -- Row level security still applies: a signed-in person only receives their own rows.
 alter publication supabase_realtime add table public.envelopes, public.expenses, public.month_income;
+
+-- Profile (step V3): the name and the light/dark choice of each person, kept on their account.
+create table if not exists public.profiles (
+  user_id       uuid primary key references auth.users (id) on delete cascade,
+  display_name  text not null default '' check (char_length(display_name) <= 40),
+  theme         text not null default 'system' check (theme in ('system', 'light', 'dark')),
+  updated_at    timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "profiles_owner" on public.profiles;
+create policy "profiles_owner"
+  on public.profiles for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);

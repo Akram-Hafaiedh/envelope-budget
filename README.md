@@ -25,6 +25,9 @@ changes made on another device appear by themselves a moment later (pull down to
 Live updates need the tables in the Realtime publication: `schema.sql` does it for a new project; on an existing one run
 `supabase/migrations/2026-12-14-realtime.sql` once in the SQL editor.
 
+The profile (display name and light/dark choice, kept on the account) needs the `profiles` table: `schema.sql` creates it for a new
+project; on an existing one run `supabase/migrations/2026-12-16-profiles.sql` once in the SQL editor.
+
 If you turned on "Confirm email" in Supabase (Authentication > Providers > Email), new accounts must click the link in
 their email before signing in.
 

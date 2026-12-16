@@ -10,6 +10,7 @@ import { PressableScale } from "../components/PressableScale";
 import { chipFor, StatusChip } from "../components/StatusChip";
 import { Ring } from "../components/Ring";
 import { dayTitle, daysLeftInMonth, monthTitle } from "../core/dates";
+import { initialOf, shownName } from "../core/profile";
 import { envelopeLook } from "../core/envelopeLook";
 import {
     expensesInMonth,
@@ -19,7 +20,8 @@ import {
     unassigned,
 } from "../core/envelopes";
 import { formatPlain, formatTND } from "../core/money";
-import { signOut, useAuth } from "../hooks/useAuth";
+import { useAuth } from "../hooks/useAuth";
+import { useProfile } from "../hooks/useProfile";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { refresh } from "../lib/budgetStore";
@@ -30,6 +32,7 @@ export default function EnvelopesScreen() {
     const insets = useSafeAreaInsets();
     const { envelopes, expenses, income, today, month, source, loading, error } = useBudget();
     const { session, isConfigured } = useAuth();
+    const profile = useProfile();
     const statuses = monthStatuses(envelopes, expenses, month);
     const sum = totals(statuses);
     const free = unassigned(income, envelopes);
@@ -55,11 +58,26 @@ export default function EnvelopesScreen() {
                         <Text style={[styles.date, { color: c.muted }]}>Today, {dayTitle(today)}</Text>
                         <Text style={[styles.title, { color: c.text }]}>{monthTitle(month)}</Text>
                     </View>
-                    <View style={[styles.syncChip, { backgroundColor: c.card, borderColor: c.track }]}>
-                        <View style={[styles.dot, { backgroundColor: source === "synced" ? c.accent : c.muted }]} />
-                        <Text style={[styles.syncText, { color: c.muted }]}>
-                            {source === "synced" ? "Synced" : "Sample data"}
-                        </Text>
+                    <View style={styles.headerRight}>
+                        <View style={[styles.syncChip, { backgroundColor: c.card, borderColor: c.track }]}>
+                            <View style={[styles.dot, { backgroundColor: source === "synced" ? c.accent : c.muted }]} />
+                            <Text style={[styles.syncText, { color: c.muted }]}>
+                                {source === "synced" ? "Synced" : "Sample data"}
+                            </Text>
+                        </View>
+                        {session ? (
+                            <PressableScale
+                                haptic
+                                onPress={() => router.push("/profile")}
+                                style={[styles.avatar, { backgroundColor: tint(c.accent, 0.16) }]}
+                                accessibilityRole="button"
+                                accessibilityLabel="Profile"
+                            >
+                                <Text style={[styles.avatarText, { color: c.accent }]}>
+                                    {initialOf(shownName(profile.displayName, session.user.email))}
+                                </Text>
+                            </PressableScale>
+                        ) : null}
                     </View>
                 </View>
 
@@ -212,20 +230,11 @@ export default function EnvelopesScreen() {
                     </View>
                 ) : null}
 
-                {isConfigured ? (
+                {isConfigured && !session ? (
                     <View style={styles.account}>
-                        {session ? (
-                            <>
-                                <Text style={[styles.hint, { color: c.muted }]}>Signed in as {session.user.email}</Text>
-                                <Pressable onPress={() => signOut()} accessibilityRole="button" hitSlop={8}>
-                                    <Text style={[styles.sectionLink, { color: c.accent }]}>Sign out</Text>
-                                </Pressable>
-                            </>
-                        ) : (
-                            <Link href="/login" style={[styles.sectionLink, { color: c.accent }]}>
-                                Sign in to sync
-                            </Link>
-                        )}
+                        <Link href="/login" style={[styles.sectionLink, { color: c.accent }]}>
+                            Sign in to sync
+                        </Link>
                     </View>
                 ) : null}
             </ScrollView>
@@ -264,6 +273,9 @@ const styles = StyleSheet.create({
     headerText: { gap: 2 },
     date: { fontSize: 13, fontFamily: fonts.semibold },
     title: { fontSize: 28, lineHeight: 34, fontFamily: fonts.extrabold, letterSpacing: -0.6 },
+    headerRight: { flexDirection: "row", alignItems: "center", gap: 10 },
+    avatar: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+    avatarText: { fontSize: 16, fontFamily: fonts.extrabold },
     syncChip: { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 },
     dot: { width: 7, height: 7, borderRadius: 4 },
     syncText: { fontSize: 12, fontFamily: fonts.bold },

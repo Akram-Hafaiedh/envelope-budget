@@ -1,0 +1,250 @@
+import { Link, Stack, useRouter } from "expo-router";
+import { useState } from "react";
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Icon, UiIconName } from "../components/Icon";
+import { PressableScale } from "../components/PressableScale";
+import { PrimaryButton } from "../components/PrimaryButton";
+import { TopBar } from "../components/TopBar";
+import { initialOf, shownName, ThemePreference, validateDisplayName } from "../core/profile";
+import { signOut, useAuth } from "../hooks/useAuth";
+import { useProfile } from "../hooks/useProfile";
+import { fonts, tint, useTheme } from "../hooks/useTheme";
+import { saveProfile } from "../lib/profileStore";
+
+/** Removes the browser's focus outline on web. Has no effect on the phone. */
+const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object | undefined;
+
+const CHOICES: { value: ThemePreference; label: string; icon: UiIconName }[] = [
+    { value: "system", label: "System", icon: "monitor" },
+    { value: "light", label: "Light", icon: "sun" },
+    { value: "dark", label: "Dark", icon: "moon" },
+];
+
+export default function ProfileScreen() {
+    const c = useTheme();
+    const router = useRouter();
+    const insets = useSafeAreaInsets();
+    const { session } = useAuth();
+    const profile = useProfile();
+    const email = session?.user.email ?? "";
+
+    const [name, setName] = useState(profile.displayName);
+    const [focused, setFocused] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [themeError, setThemeError] = useState<string | null>(null);
+
+    function back() {
+        if (router.canGoBack()) router.back();
+        else router.replace("/envelopes");
+    }
+
+    async function pickTheme(theme: ThemePreference) {
+        if (theme === profile.theme) return;
+        setThemeError(null);
+        const result = await saveProfile({ theme });
+        if (!result.ok) setThemeError(`Could not save: ${result.error}`);
+    }
+
+    async function save() {
+        if (busy) return;
+        const checked = validateDisplayName(name);
+        if (!checked.ok) {
+            setError(checked.error);
+            return;
+        }
+        setBusy(true);
+        setError(null);
+        const result = await saveProfile({ displayName: checked.name });
+        setBusy(false);
+        if (!result.ok) {
+            setError(`Could not save: ${result.error}`);
+            return;
+        }
+        back();
+    }
+
+    async function leave() {
+        await signOut();
+        router.replace("/envelopes");
+    }
+
+    const display = shownName(profile.displayName, email);
+
+    return (
+        <View style={[styles.screen, { backgroundColor: c.bg }]}>
+            <Stack.Screen options={{ headerShown: false }} />
+            <ScrollView
+                contentContainerStyle={[styles.content, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 24 }]}
+                keyboardShouldPersistTaps="handled"
+                automaticallyAdjustKeyboardInsets
+            >
+                <TopBar icon="back" onPress={back} title="Profile" />
+
+                {!session ? (
+                    <View style={[styles.signedOut, { backgroundColor: c.card, borderColor: c.track }]}>
+                        <Text style={[styles.signedOutTitle, { color: c.text }]}>You are not signed in</Text>
+                        <Text style={[styles.hint, { color: c.muted }]}>
+                            Sign in to keep your name and your light or dark choice on your account, on every device.
+                        </Text>
+                        <Link href="/login" style={[styles.link, { color: c.accent }]} accessibilityRole="button">
+                            Sign in
+                        </Link>
+                    </View>
+                ) : (
+                    <>
+                        <View style={styles.who}>
+                            <View style={[styles.avatar, { backgroundColor: tint(c.accent, 0.16) }]}>
+                                <Text style={[styles.avatarText, { color: c.accent }]}>{initialOf(display)}</Text>
+                            </View>
+                            <View style={styles.whoText}>
+                                <Text style={[styles.whoName, { color: c.text }]} numberOfLines={1}>
+                                    {display}
+                                </Text>
+                                <Text style={[styles.hint, { color: c.muted }]}>Signed in</Text>
+                            </View>
+                        </View>
+
+                        <View style={styles.group}>
+                            <Text style={[styles.label, { color: c.muted }]}>Display name</Text>
+                            <View
+                                style={[
+                                    styles.box,
+                                    { backgroundColor: c.card, borderColor: error ? c.over : focused ? c.accent : c.track },
+                                ]}
+                            >
+                                <TextInput
+                                    style={[styles.input, { color: c.text }, noOutline]}
+                                    value={name}
+                                    onChangeText={(t) => {
+                                        setName(t);
+                                        setError(null);
+                                    }}
+                                    onFocus={() => setFocused(true)}
+                                    onBlur={() => setFocused(false)}
+                                    placeholder="What should we call you?"
+                                    placeholderTextColor={c.muted}
+                                    selectionColor={c.accent}
+                                    accessibilityLabel="Display name"
+                                />
+                            </View>
+                            {error ? <Text style={[styles.error, { color: c.over }]}>{error}</Text> : null}
+                        </View>
+
+                        <View style={styles.group}>
+                            <Text style={[styles.label, { color: c.muted }]}>Appearance</Text>
+                            <View style={[styles.segment, { backgroundColor: c.card, borderColor: c.track }]}>
+                                {CHOICES.map((choice) => {
+                                    const active = profile.theme === choice.value;
+                                    return (
+                                        <PressableScale
+                                            key={choice.value}
+                                            haptic
+                                            onPress={() => void pickTheme(choice.value)}
+                                            style={[
+                                                styles.option,
+                                                {
+                                                    backgroundColor: active ? tint(c.accent, 0.14) : "transparent",
+                                                    borderColor: active ? c.accent : "transparent",
+                                                },
+                                            ]}
+                                            accessibilityRole="button"
+                                            accessibilityState={{ selected: active }}
+                                            accessibilityLabel={choice.label}
+                                        >
+                                            <Icon name={choice.icon} color={active ? c.accent : c.text} size={22} strokeWidth={1.9} />
+                                            <Text
+                                                style={[
+                                                    styles.optionText,
+                                                    { color: active ? c.accent : c.text, fontFamily: active ? fonts.extrabold : fonts.bold },
+                                                ]}
+                                            >
+                                                {choice.label}
+                                            </Text>
+                                        </PressableScale>
+                                    );
+                                })}
+                            </View>
+                            <View style={styles.noteRow}>
+                                <View style={[styles.dot, { backgroundColor: themeError ? c.over : c.accent }]} />
+                                <Text style={[styles.hint, { color: themeError ? c.over : c.muted, flex: 1 }]}>
+                                    {themeError ?? "Saved to your account, so every device looks the same."}
+                                </Text>
+                            </View>
+                        </View>
+
+                        <View style={styles.group}>
+                            <Text style={[styles.label, { color: c.muted }]}>Account</Text>
+                            <View style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}>
+                                <View style={styles.row}>
+                                    <Text style={[styles.rowLabel, { color: c.text }]}>Email</Text>
+                                    <Text style={[styles.rowValue, { color: c.muted }]} numberOfLines={1}>
+                                        {email}
+                                    </Text>
+                                </View>
+                                <PressableScale
+                                    onPress={() => router.push("/change-password")}
+                                    style={[styles.row, styles.rowBorder, { borderTopColor: c.track }]}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Change password"
+                                >
+                                    <Text style={[styles.rowLabel, { color: c.text }]}>Password</Text>
+                                    <View style={styles.change}>
+                                        <Text style={[styles.rowValue, { color: c.accent, fontFamily: fonts.bold }]}>Change</Text>
+                                        <Icon name="chevron" color={c.accent} size={16} strokeWidth={2.4} />
+                                    </View>
+                                </PressableScale>
+                                <View style={[styles.row, styles.rowBorder, { borderTopColor: c.track }]}>
+                                    <Text style={[styles.rowLabel, { color: c.text }]}>Currency</Text>
+                                    <Text style={[styles.rowValue, { color: c.muted }]}>Tunisian dinar (TND)</Text>
+                                </View>
+                            </View>
+                        </View>
+
+                        <View style={styles.footer}>
+                            <PrimaryButton label="Save profile" onPress={save} busy={busy} />
+                            <PressableScale onPress={leave} style={styles.signOut} accessibilityRole="button">
+                                <Text style={[styles.signOutText, { color: c.over }]}>Sign out</Text>
+                            </PressableScale>
+                        </View>
+                    </>
+                )}
+            </ScrollView>
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    screen: { flex: 1 },
+    content: { flexGrow: 1, paddingHorizontal: 20, gap: 20 },
+    signedOut: { padding: 20, borderRadius: 24, borderWidth: 1, gap: 8 },
+    signedOutTitle: { fontSize: 17, fontFamily: fonts.extrabold },
+    link: { fontSize: 15, fontFamily: fonts.extrabold, paddingTop: 4 },
+    who: { flexDirection: "row", alignItems: "center", gap: 16 },
+    avatar: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center" },
+    avatarText: { fontSize: 22, fontFamily: fonts.extrabold },
+    whoText: { flex: 1, minWidth: 0, gap: 3 },
+    whoName: { fontSize: 22, lineHeight: 26, fontFamily: fonts.extrabold, letterSpacing: -0.2 },
+    group: { gap: 8 },
+    label: { fontSize: 13, fontFamily: fonts.bold },
+    box: { height: 56, justifyContent: "center", paddingHorizontal: 18, borderRadius: 16, borderWidth: 1.5 },
+    input: { fontSize: 17, fontFamily: fonts.bold, paddingVertical: 0 },
+    error: { fontSize: 13, fontFamily: fonts.bold },
+    hint: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semibold },
+    segment: { flexDirection: "row", gap: 6, padding: 5, borderRadius: 20, borderWidth: 1 },
+    option: { flex: 1, height: 72, borderRadius: 16, borderWidth: 1.5, alignItems: "center", justifyContent: "center", gap: 6 },
+    optionText: { fontSize: 13 },
+    noteRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    dot: { width: 7, height: 7, borderRadius: 4 },
+    card: { borderRadius: 20, borderWidth: 1, overflow: "hidden" },
+    row: { minHeight: 54, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: 18 },
+    rowBorder: { borderTopWidth: 1 },
+    rowLabel: { fontSize: 15, fontFamily: fonts.bold },
+    rowValue: { fontSize: 15, fontFamily: fonts.semibold, flexShrink: 1 },
+    change: { flexDirection: "row", alignItems: "center", gap: 6 },
+    footer: { marginTop: "auto", gap: 12, paddingTop: 8 },
+    signOut: { height: 52, alignItems: "center", justifyContent: "center" },
+    signOutText: { fontSize: 15, fontFamily: fonts.extrabold },
+});

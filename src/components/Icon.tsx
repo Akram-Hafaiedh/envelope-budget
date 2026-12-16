@@ -3,7 +3,7 @@ import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 import type { IconName } from "../core/envelopeLook";
 
-export type UiIconName = IconName | "plus" | "check" | "close" | "chevron" | "pencil" | "calendar" | "back";
+export type UiIconName = IconName | "monitor" | "sun" | "moon" | "eye" | "eyeOff" | "plus" | "check" | "close" | "chevron" | "pencil" | "calendar" | "back";
 
 type Shape =
     | { t: "p"; d: string }
@@ -25,6 +25,11 @@ const SHAPES: Record<UiIconName, Shape[]> = {
     heart: [p("M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z")],
     bolt: [p("M13 3 5 13.5h6L10 21l8-10.5h-6z")],
     envelope: [r(3, 5, 18, 14, 3), p("m3.5 7.5 8.5 6 8.5-6")],
+    monitor: [r(3, 4, 18, 12, 2.5), p("M8 20h8M12 16v4")],
+    sun: [c(12, 12, 4), p("M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4")],
+    moon: [p("M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z")],
+    eye: [p("M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"), c(12, 12, 3)],
+    eyeOff: [p("M3 3l18 18"), p("M10.6 6a9 9 0 0 1 1.4-.1C18 5.9 21.5 12 21.5 12a17 17 0 0 1-3.1 3.9M6.6 7.6A17 17 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 3.2-.6"), p("M9.9 10a3 3 0 0 0 4.1 4.1")],
     plus: [p("M12 5v14M5 12h14")],
     check: [p("m5 12.5 4.5 4.5L19 7.5")],
     close: [p("M6 6l12 12M18 6 6 18")],

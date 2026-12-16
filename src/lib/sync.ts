@@ -6,6 +6,8 @@ import { AppState } from "react-native";
 
 import { supabaseApi } from "./budgetApi";
 import { connect, disconnect, refreshQuietly } from "./budgetStore";
+import { supabaseProfileApi } from "./profileApi";
+import { connectProfile, disconnectProfile } from "./profileStore";
 import { getSupabase } from "./supabase";
 
 let started = false;
@@ -17,9 +19,15 @@ export function ensureSync(): void {
     started = true;
 
     const api = supabaseApi(supabase);
+    const profileApi = supabaseProfileApi(supabase);
     const apply = (session: Session | null) => {
-        if (session) void connect(api, session.user.id);
-        else disconnect();
+        if (session) {
+            void connect(api, session.user.id);
+            void connectProfile(profileApi, session.user.id);
+        } else {
+            disconnect();
+            disconnectProfile();
+        }
     };
 
     supabase.auth.getSession().then(({ data }) => apply(data.session));

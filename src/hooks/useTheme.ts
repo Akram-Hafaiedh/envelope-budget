@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Platform, useColorScheme } from "react-native";
 
 import type { Hue } from "../core/envelopeLook";
+import { useProfile } from "./useProfile";
 
 const light = {
     bg: "#F3F6F4", card: "#FFFFFF", text: "#0F1B18", muted: "#55675F", track: "#E3E9E6",
@@ -36,7 +37,10 @@ export const fonts = {
 } as const;
 
 export function useTheme(): Theme {
-    const scheme = useColorScheme();
+    const deviceScheme = useColorScheme();
+    // "system" follows the phone. A person who picked light or dark on their account always gets that one.
+    const choice = useProfile().theme;
+    const scheme = choice === "system" ? deviceScheme : choice;
     // On web SSR, the server has no color-scheme media query and always renders light.
     // Defer dark-mode switching until after hydration to avoid a mismatch.
     const [mounted, setMounted] = useState(Platform.OS !== "web");
