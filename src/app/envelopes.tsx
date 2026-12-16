@@ -1,231 +1,337 @@
-import { Link, Stack } from "expo-router";
+import { Link, Stack, useRouter } from "expo-router";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { GradientFill } from "../components/GradientFill";
+import { HeroBar } from "../components/HeroBar";
+import { Icon } from "../components/Icon";
+import { PressableScale } from "../components/PressableScale";
+import { Ring } from "../components/Ring";
+import { dayTitle, daysLeftInMonth, monthTitle } from "../core/dates";
+import { envelopeLook } from "../core/envelopeLook";
 import {
-  EnvelopeStatus,
-  expensesInMonth,
-  monthStatuses,
-  pace,
-  paceAlert,
-  totals,
-  unassigned,
+    EnvelopeStatus,
+    expensesInMonth,
+    monthStatuses,
+    paceAlert,
+    totals,
+    unassigned,
 } from "../core/envelopes";
-import { formatTND } from "../core/money";
+import { formatPlain, formatTND } from "../core/money";
 import { signOut, useAuth } from "../hooks/useAuth";
 import { useBudget } from "../hooks/useBudget";
-import { useTheme } from "../hooks/useTheme";
+import { fonts, Theme, useTheme } from "../hooks/useTheme";
 import { refresh } from "../lib/budgetStore";
 
-const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-
-function monthLabel(month: string): string {
-  const [year, m] = month.split("-");
-  return `${MONTHS[Number(m) - 1]} ${year}`;
+/** Hex colour plus an alpha step, e.g. tint("#C9821E", 0.18). */
+function tint(hex: string, alpha: number): string {
+    return hex + Math.round(alpha * 255).toString(16).padStart(2, "0");
 }
 
-function statusLabel(s: EnvelopeStatus): string | null {
-  if (s.level === "over") return "Over budget";
-  if (s.remaining === 0 && s.budgeted > 0) return "Used up";
-  if (s.level === "warning") return "Running low";
-  return null;
+type Chip = { label: string; color: string };
+
+function chipFor(s: EnvelopeStatus, fast: boolean, c: Theme): Chip | null {
+    if (s.level === "over") return null;
+    if (fast) return { label: "Fast pace", color: c.warning };
+    if (s.budgeted > 0 && s.remaining === 0) return { label: "Paid", color: c.accent };
+    if (s.level === "warning") return { label: "Running low", color: c.warning };
+    return null;
 }
 
 export default function EnvelopesScreen() {
-  const c = useTheme();
-  const { envelopes, expenses, income, today, month, source, loading, error } = useBudget();
-  const { session, isConfigured } = useAuth();
-  const statuses = monthStatuses(envelopes, expenses, month);
-  const sum = totals(statuses);
-  const free = unassigned(income, envelopes);
-  const recent = expensesInMonth(expenses, month)
-    .reverse()
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 6);
+    const c = useTheme();
+    const router = useRouter();
+    const insets = useSafeAreaInsets();
+    const { envelopes, expenses, income, today, month, source, loading, error } = useBudget();
+    const { session, isConfigured } = useAuth();
+    const statuses = monthStatuses(envelopes, expenses, month);
+    const sum = totals(statuses);
+    const free = unassigned(income, envelopes);
+    const spentPercent = sum.budgeted > 0 ? (sum.spent * 100) / sum.budgeted : 0;
+    const recent = expensesInMonth(expenses, month)
+        .reverse()
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 6);
+    const waiting = source === "synced" && loading && envelopes.length === 0;
+    const isEmpty = !waiting && envelopes.length === 0;
 
-  return (
-    <ScrollView
-      style={{ backgroundColor: c.bg }}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        source === "synced" ? <RefreshControl refreshing={loading} onRefresh={() => refresh()} /> : undefined
-      }
-    >
-      <Stack.Screen
-        options={{
-          title: "Envelopes",
-          headerRight: () => (
-            <Link href="/add-expense" style={{ color: c.accent, fontSize: 16, fontWeight: "600" }}>
-              Add expense
-            </Link>
-          ),
-        }}
-      />
-
-      {error ? (
-        <View style={[styles.card, { backgroundColor: c.card }]}>
-          <Text style={[styles.small, { color: c.over }]}>Could not reach your budget: {error}</Text>
-          <Pressable onPress={() => refresh()} accessibilityRole="button">
-            <Text style={[styles.small, { color: c.accent, fontWeight: "600" }]}>Try again</Text>
-          </Pressable>
-        </View>
-      ) : null}
-      {source === "synced" && loading && envelopes.length === 0 ? (
-        <Text style={[styles.small, { color: c.muted }]}>Loading your budget...</Text>
-      ) : null}
-
-      <View style={[styles.card, { backgroundColor: c.card }]}>
-        <View style={styles.rowBetween}>
-          <Text style={[styles.month, { color: c.text }]}>{monthLabel(month)}</Text>
-          <Text style={[styles.tag, { color: c.muted, borderColor: c.track }]}>
-            {source === "synced" ? "Synced" : "Sample data"}
-          </Text>
-        </View>
-        <View style={styles.rowBetween}>
-          <Text style={[styles.small, { color: c.muted }]}>Income {formatTND(income)}</Text>
-          <Link href="/edit-income" style={[styles.small, { color: c.accent, fontWeight: "600" }]}>
-            Edit income
-          </Link>
-        </View>
-        <View style={styles.rowBetween}>
-          <Figure label="Budgeted" value={formatTND(sum.budgeted)} color={c.text} muted={c.muted} />
-          <Figure label="Spent" value={formatTND(sum.spent)} color={c.text} muted={c.muted} />
-          <Figure label="Left" value={formatTND(sum.remaining)} color={c.text} muted={c.muted} />
-        </View>
-        <Text style={[styles.small, { color: free < 0 ? c.over : c.muted }]}>
-          {free < 0
-            ? `Over-assigned by ${formatTND(-free)}`
-            : `${formatTND(free)} of income not assigned to an envelope`}
-        </Text>
-      </View>
-
-      {statuses.map((s) => {
-        const color = c[s.level];
-        const label = statusLabel(s);
-        const fast = paceAlert(s, today);
-        return (
-          <View key={s.id} style={[styles.card, { backgroundColor: c.card }]}>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.name, { color: c.text }]}>{s.name}</Text>
-              <View style={styles.row}>
-                {label ? <Text style={[styles.pill, { color, borderColor: color }]}>{label}</Text> : null}
-                <Link
-                  href={{ pathname: "/edit-envelope", params: { id: s.id } }}
-                  style={[styles.small, { color: c.accent, fontWeight: "600" }]}
-                >
-                  Edit
-                </Link>
-              </View>
-            </View>
-            <Text style={[styles.amount, { color: c.text }]}>
-              {formatTND(s.spent)} <Text style={{ color: c.muted }}>of {formatTND(s.budgeted)}</Text>
-            </Text>
-            <View
-              style={[styles.track, { backgroundColor: c.track }]}
-              accessibilityRole="progressbar"
-              accessibilityLabel={`${s.name} budget used`}
-              accessibilityValue={{ min: 0, max: 100, now: Math.min(100, s.usedPercent) }}
+    return (
+        <View style={[styles.screen, { backgroundColor: c.bg }]}>
+            <Stack.Screen options={{ headerShown: false }} />
+            <ScrollView
+                contentContainerStyle={[styles.content, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 132 }]}
+                refreshControl={
+                    source === "synced" ? <RefreshControl refreshing={loading} onRefresh={() => refresh()} /> : undefined
+                }
             >
-              <View style={{ width: `${Math.min(100, s.usedPercent)}%`, height: "100%", backgroundColor: color }} />
+                <View style={styles.header}>
+                    <View style={styles.headerText}>
+                        <Text style={[styles.date, { color: c.muted }]}>Today, {dayTitle(today)}</Text>
+                        <Text style={[styles.title, { color: c.text }]}>{monthTitle(month)}</Text>
+                    </View>
+                    <View style={[styles.syncChip, { backgroundColor: c.card, borderColor: c.track }]}>
+                        <View style={[styles.dot, { backgroundColor: source === "synced" ? c.accent : c.muted }]} />
+                        <Text style={[styles.syncText, { color: c.muted }]}>
+                            {source === "synced" ? "Synced" : "Sample data"}
+                        </Text>
+                    </View>
+                </View>
+
+                {error ? (
+                    <View style={[styles.notice, { backgroundColor: tint(c.over, 0.12) }]}>
+                        <Text style={[styles.noticeText, { color: c.over }]}>Could not reach your budget: {error}</Text>
+                        <Pressable onPress={() => refresh()} accessibilityRole="button">
+                            <Text style={[styles.noticeText, { color: c.accent }]}>Try again</Text>
+                        </Pressable>
+                    </View>
+                ) : null}
+
+                <View style={styles.hero}>
+                    <GradientFill stops={[{ offset: 0, color: c.heroA }, { offset: 1, color: c.heroB }]} />
+                    <View style={styles.heroTop}>
+                        <Text style={styles.heroLabel}>Left to spend</Text>
+                        <View style={styles.heroAmountRow}>
+                            <Text style={styles.heroAmount} accessibilityLabel={`${formatTND(sum.remaining)} left to spend`}>
+                                {formatPlain(sum.remaining)}
+                            </Text>
+                            <Text style={styles.heroUnit}>TND</Text>
+                        </View>
+                    </View>
+                    <View style={styles.heroBarBlock}>
+                        <HeroBar percent={spentPercent} fill="#FFFFFF" track="rgba(255,255,255,0.2)" />
+                        <View style={styles.heroBarLabels}>
+                            <Text style={styles.heroSmall}>{formatPlain(sum.spent)} spent</Text>
+                            <Text style={styles.heroSmall}>of {formatPlain(sum.budgeted)} budgeted</Text>
+                        </View>
+                    </View>
+                    <View style={styles.tiles}>
+                        <Pressable
+                            style={styles.tile}
+                            onPress={() => router.push("/edit-income")}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Income ${formatTND(income)}. Edit income`}
+                        >
+                            <Text style={styles.tileLabel}>Income</Text>
+                            <Text style={styles.tileValue}>{formatPlain(income)}</Text>
+                        </Pressable>
+                        <View style={styles.tile}>
+                            <Text style={styles.tileLabel}>{free < 0 ? "Over-assigned" : "Unassigned"}</Text>
+                            <Text style={styles.tileValue}>{formatPlain(Math.abs(free))}</Text>
+                        </View>
+                        <View style={styles.tile}>
+                            <Text style={styles.tileLabel}>Days left</Text>
+                            <Text style={styles.tileValue}>{daysLeftInMonth(today)}</Text>
+                        </View>
+                    </View>
+                </View>
+
+                <View style={styles.sectionHeader}>
+                    <Text style={[styles.sectionTitle, { color: c.text }]}>Envelopes</Text>
+                    {waiting ? null : (
+                        <Link href="/edit-envelope" style={[styles.sectionLink, { color: c.accent }]} accessibilityRole="button">
+                            Add envelope
+                        </Link>
+                    )}
+                </View>
+
+                {waiting ? <Text style={[styles.hint, { color: c.muted }]}>Loading your budget...</Text> : null}
+
+                {isEmpty ? (
+                    <View style={styles.empty}>
+                        <View style={[styles.emptyIcon, { backgroundColor: tint(c.accent, 0.14) }]}>
+                            <Icon name="envelope" color={c.accent} size={40} strokeWidth={1.7} />
+                        </View>
+                        <Text style={[styles.emptyTitle, { color: c.text }]}>Split your money into envelopes</Text>
+                        <Text style={[styles.emptyText, { color: c.muted }]}>
+                            Give every dinar a job. Set your income, then create envelopes like Rent, Groceries or Transport.
+                        </Text>
+                        <Link href="/edit-income" style={[styles.emptyButton, { backgroundColor: c.accent, color: c.onAccent }]} accessibilityRole="button">
+                            Set your income
+                        </Link>
+                    </View>
+                ) : null}
+
+                <View style={styles.list}>
+                    {statuses.map((s, index) => {
+                        const look = envelopeLook(s.name);
+                        const hue = c.hues[look.hue];
+                        const fast = paceAlert(s, today);
+                        const chip = chipFor(s, fast, c);
+                        const done = s.budgeted > 0 && s.remaining === 0;
+                        const ringColor = s.level === "over" ? c.over : done ? c.accent : s.level === "warning" ? c.warning : c.accent;
+                        return (
+                            <Animated.View key={s.id} entering={FadeInDown.delay(Math.min(index, 8) * 45).duration(380)}>
+                                <PressableScale
+                                    haptic
+                                    onPress={() => router.push({ pathname: "/edit-envelope", params: { id: s.id } })}
+                                    style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`${s.name}, ${
+                                        s.remaining < 0 ? `${formatTND(-s.remaining)} over` : `${formatTND(s.remaining)} left`
+                                    }. Edit`}
+                                >
+                                    <View style={[styles.iconTile, { backgroundColor: tint(hue, 0.18) }]}>
+                                        <Icon name={look.icon} color={hue} size={24} />
+                                    </View>
+                                    <View style={styles.cardText}>
+                                        <Text style={[styles.cardName, { color: c.text }]} numberOfLines={1}>
+                                            {s.name}
+                                        </Text>
+                                        <View style={styles.cardSub}>
+                                            <Text
+                                                style={[
+                                                    styles.cardLeft,
+                                                    s.remaining < 0
+                                                        ? { color: c.over, fontFamily: fonts.bold }
+                                                        : { color: c.muted },
+                                                ]}
+                                            >
+                                                {s.remaining < 0 ? `${formatPlain(-s.remaining)} over` : `${formatPlain(s.remaining)} left`}
+                                            </Text>
+                                            {chip ? (
+                                                <View style={[styles.chip, { backgroundColor: tint(chip.color, 0.14) }]}>
+                                                    <Text style={[styles.chipText, { color: chip.color }]}>{chip.label}</Text>
+                                                </View>
+                                            ) : null}
+                                        </View>
+                                    </View>
+                                    <Ring
+                                        percent={s.usedPercent}
+                                        color={ringColor}
+                                        track={c.track}
+                                        labelColor={s.level === "over" ? c.over : c.text}
+                                        done={done}
+                                    />
+                                </PressableScale>
+                            </Animated.View>
+                        );
+                    })}
+                </View>
+
+                {recent.length > 0 ? (
+                    <View style={[styles.recent, { backgroundColor: c.card, borderColor: c.track }]}>
+                        <Text style={[styles.recentTitle, { color: c.text }]}>Recent expenses</Text>
+                        {recent.map((e) => {
+                            const envelopeName = envelopes.find((x) => x.id === e.envelopeId)?.name ?? "";
+                            return (
+                                <View key={e.id} style={styles.recentRow}>
+                                    <View style={styles.cardText}>
+                                        <Text style={[styles.recentNote, { color: c.text }]} numberOfLines={1}>
+                                            {e.note ?? envelopeName}
+                                        </Text>
+                                        <Text style={[styles.recentMeta, { color: c.muted }]}>
+                                            {e.note ? `${envelopeName} · ${e.date}` : e.date}
+                                        </Text>
+                                    </View>
+                                    <Text style={[styles.recentAmount, { color: c.text }]}>{formatPlain(e.amount)}</Text>
+                                </View>
+                            );
+                        })}
+                    </View>
+                ) : null}
+
+                {isConfigured ? (
+                    <View style={styles.account}>
+                        {session ? (
+                            <>
+                                <Text style={[styles.hint, { color: c.muted }]}>Signed in as {session.user.email}</Text>
+                                <Pressable onPress={() => signOut()} accessibilityRole="button" hitSlop={8}>
+                                    <Text style={[styles.sectionLink, { color: c.accent }]}>Sign out</Text>
+                                </Pressable>
+                            </>
+                        ) : (
+                            <Link href="/login" style={[styles.sectionLink, { color: c.accent }]}>
+                                Sign in to sync
+                            </Link>
+                        )}
+                    </View>
+                ) : null}
+            </ScrollView>
+
+            <View style={[styles.fabZone, { paddingBottom: insets.bottom + 18 }]} pointerEvents="box-none">
+                <View style={styles.fade} pointerEvents="none">
+                    <GradientFill
+                        vertical
+                        stops={[
+                            { offset: 0, color: c.bg, opacity: 0 },
+                            { offset: 0.72, color: c.bg, opacity: 1 },
+                        ]}
+                    />
+                </View>
+                <PressableScale
+                    haptic
+                    onPress={() => router.push("/add-expense")}
+                    style={[styles.fab, { backgroundColor: c.accent, shadowColor: c.accent }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Add expense"
+                >
+                    <Icon name="plus" color={c.onAccent} size={20} strokeWidth={2.4} />
+                    <Text style={[styles.fabText, { color: c.onAccent }]}>Add expense</Text>
+                </PressableScale>
             </View>
-            <Text style={[styles.small, { color: s.remaining < 0 ? c.over : c.muted }]}>
-              {s.remaining < 0 ? `Over by ${formatTND(-s.remaining)}` : `${formatTND(s.remaining)} left`}
-            </Text>
-            {fast ? (
-              <Text style={[styles.small, { color: c.warning }]}>
-                Spending faster than the month: {s.usedPercent}% used, {pace(s, today).elapsedPercent}% of the month gone.
-              </Text>
-            ) : null}
-          </View>
-        );
-      })}
-
-      {source === "synced" && loading && envelopes.length === 0 ? null : (
-        <Link
-          href="/edit-envelope"
-          style={[styles.addEnvelope, { color: c.accent, borderColor: c.track }]}
-          accessibilityRole="button"
-        >
-          Add envelope
-        </Link>
-      )}
-
-      <View style={[styles.card, { backgroundColor: c.card }]}>
-        <Text style={[styles.name, { color: c.text }]}>Recent expenses</Text>
-        {recent.length === 0 ? (
-          <Text style={[styles.small, { color: c.muted }]}>No expenses yet this month. Tap Add expense.</Text>
-        ) : null}
-        {recent.map((e) => {
-          const envelopeName = envelopes.find((x) => x.id === e.envelopeId)?.name ?? "";
-          return (
-            <View key={e.id} style={styles.rowBetween}>
-              <View style={styles.grow}>
-                <Text style={[styles.small, { color: c.text }]} numberOfLines={1}>
-                  {e.note ?? envelopeName}
-                </Text>
-                <Text style={[styles.small, { color: c.muted }]}>
-                  {e.note ? `${envelopeName} · ${e.date}` : e.date}
-                </Text>
-              </View>
-              <Text style={[styles.small, { color: c.text }]}>{formatTND(e.amount)}</Text>
-            </View>
-          );
-        })}
-      </View>
-
-      {isConfigured ? (
-        <View style={[styles.card, { backgroundColor: c.card }]}>
-          {session ? (
-            <>
-              <Text style={[styles.small, { color: c.muted }]}>Signed in as {session.user.email}</Text>
-              <Pressable onPress={() => signOut()} accessibilityRole="button">
-                <Text style={[styles.small, { color: c.accent, fontWeight: "600" }]}>Sign out</Text>
-              </Pressable>
-            </>
-          ) : (
-            <Link href="/login" style={[styles.small, { color: c.accent, fontWeight: "600" }]}>
-              Sign in to sync
-            </Link>
-          )}
         </View>
-      ) : null}
-    </ScrollView>
-  );
+    );
 }
 
-function Figure({ label, value, color, muted }: { label: string; value: string; color: string; muted: string }) {
-  return (
-    <View style={styles.figure}>
-      <Text style={[styles.small, { color: muted }]}>{label}</Text>
-      <Text style={[styles.figureValue, { color }]}>{value}</Text>
-    </View>
-  );
-}
+const WHITE_SOFT = "#D7EFE8";
 
 const styles = StyleSheet.create({
-  content: { padding: 16, gap: 12 },
-  card: { borderRadius: 12, padding: 16, gap: 8 },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12 },
-  grow: { flex: 1 },
-  addEnvelope: {
-    fontSize: 15,
-    fontWeight: "600",
-    textAlign: "center",
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderRadius: 12,
-    paddingVertical: 14,
-  },
-  month: { fontSize: 20, fontWeight: "600" },
-  tag: { fontSize: 11, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  figure: { gap: 2 },
-  figureValue: { fontSize: 15, fontWeight: "600", fontVariant: ["tabular-nums"] },
-  name: { fontSize: 16, fontWeight: "600" },
-  pill: { fontSize: 11, fontWeight: "600", borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  amount: { fontSize: 15, fontVariant: ["tabular-nums"] },
-  track: { height: 8, borderRadius: 4, overflow: "hidden" },
-  small: { fontSize: 13, fontVariant: ["tabular-nums"] },
+    screen: { flex: 1 },
+    content: { paddingHorizontal: 20 },
+    header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 18 },
+    headerText: { gap: 2 },
+    date: { fontSize: 13, fontFamily: fonts.semibold },
+    title: { fontSize: 28, lineHeight: 34, fontFamily: fonts.extrabold, letterSpacing: -0.6 },
+    syncChip: { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 },
+    dot: { width: 7, height: 7, borderRadius: 4 },
+    syncText: { fontSize: 12, fontFamily: fonts.bold },
+    notice: { borderRadius: 16, padding: 14, gap: 6, marginBottom: 14 },
+    noticeText: { fontSize: 13, lineHeight: 18, fontFamily: fonts.bold },
+    hero: { borderRadius: 28, padding: 22, gap: 14, overflow: "hidden" },
+    heroTop: { gap: 4 },
+    heroLabel: { fontSize: 13, fontFamily: fonts.semibold, color: WHITE_SOFT },
+    heroAmountRow: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+    heroAmount: { fontSize: 46, lineHeight: 54, fontFamily: fonts.extrabold, letterSpacing: -1.4, color: "#FFFFFF", fontVariant: ["tabular-nums"] },
+    heroUnit: { fontSize: 16, fontFamily: fonts.bold, color: WHITE_SOFT },
+    heroBarBlock: { gap: 8 },
+    heroBarLabels: { flexDirection: "row", justifyContent: "space-between" },
+    heroSmall: { fontSize: 12, fontFamily: fonts.semibold, color: WHITE_SOFT, fontVariant: ["tabular-nums"] },
+    tiles: { flexDirection: "row", gap: 10, paddingTop: 4 },
+    tile: { flex: 1, minWidth: 0, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.12)", gap: 2 },
+    tileLabel: { fontSize: 11, fontFamily: fonts.semibold, color: WHITE_SOFT },
+    tileValue: { fontSize: 15, fontFamily: fonts.extrabold, color: "#FFFFFF", fontVariant: ["tabular-nums"] },
+    sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 26, marginBottom: 12 },
+    sectionTitle: { fontSize: 18, fontFamily: fonts.extrabold, letterSpacing: -0.2 },
+    sectionLink: { fontSize: 14, fontFamily: fonts.bold },
+    hint: { fontSize: 13, fontFamily: fonts.semibold },
+    list: { gap: 12 },
+    card: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1 },
+    iconTile: { width: 46, height: 46, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+    cardText: { flex: 1, minWidth: 0, gap: 3 },
+    cardName: { fontSize: 16, fontFamily: fonts.bold },
+    cardSub: { flexDirection: "row", alignItems: "center", gap: 8 },
+    cardLeft: { fontSize: 14, fontFamily: fonts.semibold, fontVariant: ["tabular-nums"] },
+    chip: { paddingVertical: 2, paddingHorizontal: 8, borderRadius: 999 },
+    chipText: { fontSize: 11, fontFamily: fonts.extrabold },
+    empty: { alignItems: "center", gap: 12, paddingVertical: 26, paddingHorizontal: 12 },
+    emptyIcon: { width: 84, height: 84, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+    emptyTitle: { fontSize: 20, lineHeight: 26, fontFamily: fonts.extrabold, textAlign: "center" },
+    emptyText: { fontSize: 14, lineHeight: 21, fontFamily: fonts.semibold, textAlign: "center", maxWidth: 300 },
+    emptyButton: { marginTop: 6, fontSize: 15, fontFamily: fonts.extrabold, paddingVertical: 15, paddingHorizontal: 28, borderRadius: 27, overflow: "hidden", textAlign: "center" },
+    recent: { marginTop: 22, borderRadius: 22, borderWidth: 1, padding: 16, gap: 12 },
+    recentTitle: { fontSize: 16, fontFamily: fonts.bold },
+    recentRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+    recentNote: { fontSize: 14, fontFamily: fonts.bold },
+    recentMeta: { fontSize: 12, fontFamily: fonts.semibold },
+    recentAmount: { fontSize: 14, fontFamily: fonts.bold, fontVariant: ["tabular-nums"] },
+    account: { marginTop: 22, alignItems: "center", gap: 8 },
+    fabZone: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", paddingTop: 40 },
+    fade: { position: "absolute", left: 0, right: 0, bottom: 0, top: 0 },
+    fab: {
+        flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
+        width: 224, height: 58, borderRadius: 29,
+        shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 6,
+    },
+    fabText: { fontSize: 16, fontFamily: fonts.extrabold },
 });

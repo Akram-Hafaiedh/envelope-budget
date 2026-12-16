@@ -1,12 +1,39 @@
 import { useEffect, useState } from "react";
 import { Platform, useColorScheme } from "react-native";
 
-const palettes = {
-    light: { bg: "#f4f6f4", card: "#ffffff", text: "#1b2420", muted: "#68736d", track: "#e1e6e2", accent: "#1f7a5c", onAccent: "#ffffff", ok: "#2f9e6f", warning: "#c9801a", over: "#d64545" },
-    dark: { bg: "#111614", card: "#1a211e", text: "#e7ece8", muted: "#93a099", track: "#2a332f", accent: "#4ec79b", onAccent: "#0b1a14", ok: "#4ec79b", warning: "#f0a24a", over: "#ef6b6b" },
+import type { Hue } from "../core/envelopeLook";
+
+const light = {
+    bg: "#F3F6F4", card: "#FFFFFF", text: "#0F1B18", muted: "#55675F", track: "#E3E9E6",
+    accent: "#0E7C66", onAccent: "#FFFFFF", ok: "#0E7C66", warning: "#96580A", over: "#BC3A33",
+    heroA: "#0E7C66", heroB: "#0A5848", fabShadow: "rgba(14,124,102,0.32)",
+    hues: {
+        amber: "#C9821E", blue: "#2F78B7", rose: "#C2406A", indigo: "#4C57C0",
+        violet: "#8A4FC0", cyan: "#1B8CA0", green: "#2F8F5B",
+    } satisfies Record<Hue, string>,
 };
 
-export type Theme = (typeof palettes)["light"];
+const dark: typeof light = {
+    bg: "#0B1311", card: "#131D1A", text: "#EAF2EF", muted: "#9DB0A9", track: "#213430",
+    accent: "#4FD1B0", onAccent: "#06241C", ok: "#4FD1B0", warning: "#F2B45A", over: "#F58A83",
+    heroA: "#14463B", heroB: "#0E352D", fabShadow: "rgba(79,209,176,0.22)",
+    hues: {
+        amber: "#F2B45A", blue: "#6FB1EA", rose: "#F08BA9", indigo: "#8F98F0",
+        violet: "#C39BF0", cyan: "#62CBDD", green: "#5FD08E",
+    },
+};
+
+const palettes = { light, dark };
+
+export type Theme = typeof light;
+
+/** Manrope weights, as loaded in the root layout. Use these instead of fontWeight. */
+export const fonts = {
+    medium: "Manrope_500Medium",
+    semibold: "Manrope_600SemiBold",
+    bold: "Manrope_700Bold",
+    extrabold: "Manrope_800ExtraBold",
+} as const;
 
 export function useTheme(): Theme {
     const scheme = useColorScheme();

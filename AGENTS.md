@@ -27,6 +27,7 @@
 - Synced mode uses the device's date and loads only the current month's expenses. Saving an expense goes to the database first, so it needs a connection; a failure is shown and nothing unsaved appears.
 - A new account (no envelopes and no income) gets the starter envelopes (the sample ones) and the sample income; it can then edit them. Someone who deleted all their envelopes does not get the starter ones back. A month with no income row uses the latest earlier month's income.
 - Editing (step 4.3): add, rename, re-budget and delete envelopes, and set the current month's income, all through the store (same pessimistic saves). Envelope ids are slugs made from the name (`envelopeIdFor`). An envelope that has expenses in any month cannot be deleted (the foreign key would delete them too): set its budget to 0. Form rules live in `src/core/envelopeForm.ts`.
+- Look and feel (visual update, step V1): colours and fonts come from `useTheme()` (light and dark tokens, `fonts.*` for Manrope weights). Each envelope gets an icon and colour from its name via `envelopeLook` (nothing stored). Shared pieces live in `src/components/` (Icon, Ring, HeroBar, GradientFill, PressableScale). Screens use the native keyboard for amounts. Designs: the "Envelope Budget redesign" canvas.
 - Live updates (step 4.4): after the first load the store listens through `BudgetApi.subscribe` (Supabase Realtime) and reloads quietly (`refreshQuietly`, no spinner, no error card, 300 ms debounce) when a change arrives, and when the app comes back to the front. A quiet reload never overwrites a save of this device that is in progress or finished meanwhile; it reloads again. The three tables must be in the `supabase_realtime` publication (schema.sql, or `supabase/migrations/2026-12-14-realtime.sql`).
 - Budgets are per envelope, not per month, so unused money does not carry over: each month starts from the same budgets.
 - Open: do unused amounts carry over to next month, or reset to zero? Not decided yet.
@@ -36,5 +37,5 @@
 1. Envelope math (`src/core/envelopes.ts`)  <- done in v1
 2. Local screen listing this month's envelopes (hardcoded data)  <- done in v2 (`src/app/envelopes.tsx`)
 3. Add-expense form  <- done in v3 (`src/app/add-expense.tsx`, `src/core/expenseForm.ts`)
-4. Supabase: auth + sync  <- 4.1 sign-in, 4.2 load + save expenses, 4.3 edit envelopes and income, 4.4 live updates between devices done; next: 5.0 monthly budgets + per-envelope carry-over switch
+4. Supabase: auth + sync  <- 4.1 sign-in, 4.2 load + save expenses, 4.3 edit envelopes and income, 4.4 live updates between devices done; visual update V1 (new Home and Add expense) done, V2 (envelope detail, forms), V3 (profile, saved theme, password), V4 (edit/delete/move expenses, archive) next; then: 5.0 monthly budgets + per-envelope carry-over switch
 5. Goals, quick text entry, sharing

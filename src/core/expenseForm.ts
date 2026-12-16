@@ -51,3 +51,30 @@ export function validateExpenseForm(
     };
     return { ok: true, expense };
 }
+
+/**
+ * What would be left in an envelope after spending the typed amount.
+ * Returns null while the amount is empty, invalid or not above zero.
+ */
+export function remainingAfter(remaining: number, amountText: string): number | null {
+    try {
+        const amount = toMillimes(amountText);
+        return amount > 0 ? remaining - amount : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The last few different notes used in one envelope, newest first. Handy as quick suggestions. */
+export function recentNotes(expenses: readonly Expense[], envelopeId: string, limit = 3): string[] {
+    const sorted = expenses
+        .filter((e) => e.envelopeId === envelopeId && e.note)
+        .sort((a, b) => b.date.localeCompare(a.date));
+    const seen: string[] = [];
+    for (const e of sorted) {
+        const note = e.note as string;
+        if (!seen.includes(note)) seen.push(note);
+        if (seen.length === limit) break;
+    }
+    return seen;
+}

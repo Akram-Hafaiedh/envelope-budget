@@ -1,5 +1,5 @@
 import { Envelope } from "./envelopes";
-import { ExpenseFormInput, validateExpenseForm } from "./expenseForm";
+import { ExpenseFormInput, recentNotes, remainingAfter, validateExpenseForm } from "./expenseForm";
 
 const envelopes: Envelope[] = [
     { id: "food", name: "Food", budgeted: 300000 },
@@ -49,5 +49,41 @@ describe("validateExpenseForm", () => {
         const r = validateExpenseForm({ amount: "", envelopeId: null, date: "x", note: "" }, envelopes);
         expect(r.ok).toBe(false);
         expect(!r.ok && Object.keys(r.errors).sort()).toEqual(["amount", "date", "envelope"]);
+    });
+});
+
+describe("remainingAfter", () => {
+    it("subtracts the typed amount", () => {
+        expect(remainingAfter(85000, "12,5")).toBe(72500);
+    });
+
+    it("goes negative when the amount is more than what is left", () => {
+        expect(remainingAfter(10000, "12")).toBe(-2000);
+    });
+
+    it("returns null for empty, invalid or zero amounts", () => {
+        expect(remainingAfter(85000, "")).toBeNull();
+        expect(remainingAfter(85000, "abc")).toBeNull();
+        expect(remainingAfter(85000, "0")).toBeNull();
+    });
+});
+
+describe("recentNotes", () => {
+    const list = [
+        { id: "1", envelopeId: "food", amount: 1000, date: "2026-12-01", note: "Bread" },
+        { id: "2", envelopeId: "food", amount: 1000, date: "2026-12-05", note: "Market" },
+        { id: "3", envelopeId: "food", amount: 1000, date: "2026-12-09", note: "Bread" },
+        { id: "4", envelopeId: "food", amount: 1000, date: "2026-12-10" },
+        { id: "5", envelopeId: "transport", amount: 1000, date: "2026-12-11", note: "Taxi" },
+    ];
+
+    it("returns different notes of one envelope, newest first", () => {
+        expect(recentNotes(list, "food")).toEqual(["Bread", "Market"]);
+    });
+
+    it("respects the limit and ignores other envelopes", () => {
+        expect(recentNotes(list, "food", 1)).toEqual(["Bread"]);
+        expect(recentNotes(list, "transport")).toEqual(["Taxi"]);
+        expect(recentNotes(list, "none")).toEqual([]);
     });
 });

@@ -1,4 +1,4 @@
-import { add, formatTND, subtract, sum, toMillimes } from "./money";
+import { add, formatPlain, formatTND, subtract, sum, toMillimes } from "./money";
 
 describe("toMillimes", () => {
     it.each([
@@ -60,5 +60,17 @@ describe("add / subtract / sum", () => {
     it("rejects non-integer inputs", () => {
         expect(() => add(1.5, 1)).toThrow(RangeError);
         expect(() => sum([1, 2.5])).toThrow(RangeError);
+    });
+});
+
+describe("formatPlain", () => {
+    it("shows 3 decimals with a dot and no unit", () => {
+        expect(formatPlain(311000)).toBe("311.000");
+        expect(formatPlain(12500)).toBe("12.500");
+        expect(formatPlain(5)).toBe("0.005");
+    });
+
+    it("keeps the minus sign", () => {
+        expect(formatPlain(-12000)).toBe("-12.000");
     });
 });

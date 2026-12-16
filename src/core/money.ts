@@ -46,3 +46,8 @@ export function subtract(a: number, b: number): number {
 export function sum(values: readonly number[]): number {
     return values.reduce(add, 0);
 }
+
+/** 311000 -> "311.000" (dot separator, 3 decimals, no unit). For big numbers where the unit is shown next to them. */
+export function formatPlain(millimes: number): string {
+    return formatTND(millimes).replace(/ TND$/, "").replace(",", ".");
+}
