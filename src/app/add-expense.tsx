@@ -1,5 +1,5 @@
 import * as Haptics from "expo-haptics";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,13 +11,8 @@ import { addDays, monthStatuses } from "../core/envelopes";
 import { ExpenseFormErrors, recentNotes, remainingAfter, validateExpenseForm } from "../core/expenseForm";
 import { formatPlain, toMillimes } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
-import { fonts, useTheme } from "../hooks/useTheme";
+import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { addExpense } from "../lib/budgetStore";
-
-/** Hex colour plus an alpha step, e.g. tint("#C9821E", 0.14). */
-function tint(hex: string, alpha: number): string {
-    return hex + Math.round(alpha * 255).toString(16).padStart(2, "0");
-}
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
 const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object | undefined;
@@ -35,11 +30,14 @@ export default function AddExpenseScreen() {
     const c = useTheme();
     const router = useRouter();
     const insets = useSafeAreaInsets();
+    const { envelope: preselected } = useLocalSearchParams<{ envelope?: string }>();
     const { envelopes, expenses, today, month } = useBudget();
 
     const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
-    const [envelopeId, setEnvelopeId] = useState<string | null>(null);
+    const [envelopeId, setEnvelopeId] = useState<string | null>(
+        preselected && envelopes.some((e) => e.id === preselected) ? preselected : null,
+    );
     const [date, setDate] = useState(today);
     const [pickingDate, setPickingDate] = useState(false);
     const [errors, setErrors] = useState<ExpenseFormErrors>({});

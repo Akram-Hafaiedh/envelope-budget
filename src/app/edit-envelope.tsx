@@ -1,22 +1,39 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { amountToText, EnvelopeFormErrors, MAX_NAME_LENGTH, validateEnvelopeForm } from "../core/envelopeForm";
+import { Icon } from "../components/Icon";
+import { PrimaryButton } from "../components/PrimaryButton";
+import { TopBar } from "../components/TopBar";
+import {
+    amountToText,
+    assignmentNote,
+    EnvelopeFormErrors,
+    MAX_NAME_LENGTH,
+    validateEnvelopeForm,
+} from "../core/envelopeForm";
+import { envelopeLook } from "../core/envelopeLook";
+import { formatPlain, toMillimes } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
-import { useTheme } from "../hooks/useTheme";
+import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { addEnvelope, removeEnvelope, updateEnvelope } from "../lib/budgetStore";
+
+/** Removes the browser's focus outline on web. Has no effect on the phone. */
+const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object | undefined;
 
 /** Add an envelope, or edit one when opened with ?id=... */
 export default function EditEnvelopeScreen() {
     const c = useTheme();
     const router = useRouter();
+    const insets = useSafeAreaInsets();
     const { id } = useLocalSearchParams<{ id?: string }>();
-    const { envelopes } = useBudget();
+    const { envelopes, income } = useBudget();
     const editing = id ? envelopes.find((e) => e.id === id) : undefined;
 
     const [name, setName] = useState(editing?.name ?? "");
     const [budget, setBudget] = useState(editing ? amountToText(editing.budgeted) : "");
+    const [focus, setFocus] = useState<"name" | "budget" | null>(null);
     const [errors, setErrors] = useState<EnvelopeFormErrors>({});
     const [busy, setBusy] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
@@ -63,91 +80,169 @@ export default function EditEnvelopeScreen() {
         close();
     }
 
-    const input = [styles.input, { color: c.text, backgroundColor: c.card, borderColor: c.track }];
-
     // Opened for an envelope that is not there (deleted on another device, or the budget is still loading).
     if (id && !editing) {
         return (
-            <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content}>
-                <Stack.Screen options={{ title: "Edit envelope", presentation: "modal" }} />
+            <View style={[styles.screen, { backgroundColor: c.bg, paddingTop: insets.top + 14, paddingHorizontal: 20, gap: 18 }]}>
+                <Stack.Screen options={{ headerShown: false, presentation: "modal" }} />
+                <TopBar icon="close" onPress={close} title="Edit envelope" />
                 <Text style={[styles.hint, { color: c.muted }]}>This envelope is not available.</Text>
-                <Pressable onPress={close} accessibilityRole="button">
-                    <Text style={[styles.hint, { color: c.accent, fontWeight: "600" }]}>Go back</Text>
-                </Pressable>
-            </ScrollView>
+            </View>
         );
     }
 
+    const previewName = name.trim() || "New envelope";
+    const look = envelopeLook(name.trim() || "envelope");
+    const hue = name.trim() ? c.hues[look.hue] : c.muted;
+    let previewBudget = "0.000";
+    try {
+        previewBudget = formatPlain(Math.max(0, toMillimes(budget)));
+    } catch {
+        // keep the placeholder while the field is empty or half typed
+    }
+    const note = assignmentNote(income, envelopes, editing?.id ?? null, budget);
+
+    const box = (field: "name" | "budget", bad: boolean) => [
+        styles.box,
+        { backgroundColor: c.card, borderColor: bad ? c.over : focus === field ? c.accent : c.track },
+        bad
+            ? { shadowColor: c.over }
+            : focus === field
+              ? { shadowColor: c.accent }
+              : null,
+        (bad || focus === field) && styles.glow,
+    ];
+
     return (
-        <ScrollView
-            style={{ backgroundColor: c.bg }}
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-        >
-            <Stack.Screen options={{ title: editing ? "Edit envelope" : "New envelope", presentation: "modal" }} />
-
-            <Text style={[styles.label, { color: c.muted }]}>Name</Text>
-            <TextInput
-                style={input}
-                value={name}
-                onChangeText={(t) => {
-                    setName(t);
-                    setErrors((e) => ({ ...e, name: undefined }));
-                }}
-                placeholder="Groceries"
-                placeholderTextColor={c.muted}
-                maxLength={MAX_NAME_LENGTH + 10}
-                autoFocus={!editing}
-                accessibilityLabel="Envelope name"
-            />
-            {errors.name ? <Text style={[styles.error, { color: c.over }]}>{errors.name}</Text> : null}
-
-            <Text style={[styles.label, { color: c.muted }]}>Budget for the month (TND)</Text>
-            <TextInput
-                style={input}
-                value={budget}
-                onChangeText={(t) => {
-                    setBudget(t);
-                    setErrors((e) => ({ ...e, budget: undefined }));
-                }}
-                placeholder="300"
-                placeholderTextColor={c.muted}
-                keyboardType="decimal-pad"
-                accessibilityLabel="Budget in TND"
-            />
-            {errors.budget ? <Text style={[styles.error, { color: c.over }]}>{errors.budget}</Text> : null}
-
-            {saveError ? <Text style={[styles.error, { color: c.over }]}>Could not save: {saveError}</Text> : null}
-
-            <Pressable
-                style={[styles.save, { backgroundColor: c.accent, opacity: busy ? 0.6 : 1 }]}
-                onPress={save}
-                disabled={busy}
-                accessibilityRole="button"
+        <View style={[styles.screen, { backgroundColor: c.bg }]}>
+            <Stack.Screen options={{ headerShown: false, presentation: "modal" }} />
+            <ScrollView
+                contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 16) + 12, paddingBottom: insets.bottom + 24 }]}
+                keyboardShouldPersistTaps="handled"
+                automaticallyAdjustKeyboardInsets
             >
-                <Text style={[styles.saveText, { color: c.onAccent }]}>
-                    {busy ? "Saving..." : editing ? "Save changes" : "Add envelope"}
-                </Text>
-            </Pressable>
+                <TopBar icon="close" onPress={close} title={editing ? "Edit envelope" : "New envelope"} />
 
-            {editing ? (
-                <Pressable onPress={remove} disabled={busy} accessibilityRole="button" style={styles.delete}>
-                    <Text style={[styles.hint, { color: c.over, fontWeight: "600" }]}>
-                        {confirmDelete ? "Tap again to delete this envelope" : "Delete envelope"}
-                    </Text>
-                </Pressable>
-            ) : null}
-        </ScrollView>
+                <View style={[styles.preview, { backgroundColor: c.card, borderColor: c.track }]}>
+                    <View style={[styles.previewIcon, { backgroundColor: tint(hue, 0.18) }]}>
+                        <Icon name={name.trim() ? look.icon : "envelope"} color={hue} size={26} />
+                    </View>
+                    <View style={styles.previewText}>
+                        <Text style={[styles.previewName, { color: c.text }]} numberOfLines={1}>
+                            {previewName}
+                        </Text>
+                        <Text style={[styles.previewBudget, { color: c.muted }]}>{previewBudget} TND each month</Text>
+                    </View>
+                </View>
+
+                <View style={styles.group}>
+                    <Text style={[styles.label, { color: c.muted }]}>Name</Text>
+                    <View style={box("name", !!errors.name)}>
+                        <TextInput
+                            style={[styles.input, { color: c.text }, noOutline]}
+                            value={name}
+                            onChangeText={(t) => {
+                                setName(t);
+                                setErrors((e) => ({ ...e, name: undefined }));
+                            }}
+                            onFocus={() => setFocus("name")}
+                            onBlur={() => setFocus(null)}
+                            placeholder="Groceries"
+                            placeholderTextColor={c.muted}
+                            maxLength={MAX_NAME_LENGTH + 10}
+                            autoFocus={!editing}
+                            selectionColor={c.accent}
+                            accessibilityLabel="Envelope name"
+                        />
+                    </View>
+                    {errors.name ? (
+                        <View style={styles.errorRow}>
+                            <Icon name="close" color={c.over} size={14} strokeWidth={2.4} />
+                            <Text style={[styles.error, { color: c.over }]}>{errors.name}</Text>
+                        </View>
+                    ) : null}
+                </View>
+
+                <View style={styles.group}>
+                    <Text style={[styles.label, { color: c.muted }]}>Budget for the month</Text>
+                    <View style={box("budget", !!errors.budget)}>
+                        <TextInput
+                            style={[styles.input, { color: c.text }, noOutline]}
+                            value={budget}
+                            onChangeText={(t) => {
+                                setBudget(t);
+                                setErrors((e) => ({ ...e, budget: undefined }));
+                            }}
+                            onFocus={() => setFocus("budget")}
+                            onBlur={() => setFocus(null)}
+                            placeholder="300"
+                            placeholderTextColor={c.muted}
+                            keyboardType="decimal-pad"
+                            selectionColor={c.accent}
+                            accessibilityLabel="Budget in TND"
+                        />
+                        <Text style={[styles.unit, { color: c.muted }]}>TND</Text>
+                    </View>
+                    {errors.budget ? (
+                        <View style={styles.errorRow}>
+                            <Icon name="close" color={c.over} size={14} strokeWidth={2.4} />
+                            <Text style={[styles.error, { color: c.over }]}>{errors.budget}</Text>
+                        </View>
+                    ) : (
+                        <View style={styles.errorRow}>
+                            <View style={[styles.dot, { backgroundColor: note.over ? c.over : c.accent }]} />
+                            <Text style={[styles.helper, { color: note.over ? c.over : c.muted }]}>{note.text}</Text>
+                        </View>
+                    )}
+                </View>
+
+                {editing ? (
+                    <View style={styles.group}>
+                        <Pressable
+                            onPress={remove}
+                            disabled={busy}
+                            accessibilityRole="button"
+                            style={[styles.deleteCard, { backgroundColor: c.card, borderColor: confirmDelete ? c.over : c.track }]}
+                        >
+                            <Text style={[styles.deleteTitle, { color: c.over }]}>
+                                {confirmDelete ? "Tap again to delete this envelope" : "Delete envelope"}
+                            </Text>
+                            <Text style={[styles.hint, { color: c.muted }]}>
+                                You can delete an envelope once it has no expenses.
+                            </Text>
+                        </Pressable>
+                    </View>
+                ) : null}
+
+                <View style={styles.footer}>
+                    {saveError ? <Text style={[styles.error, { color: c.over, textAlign: "center" }]}>Could not save: {saveError}</Text> : null}
+                    <PrimaryButton label={editing ? "Save changes" : "Add envelope"} onPress={save} busy={busy} />
+                </View>
+            </ScrollView>
+        </View>
     );
 }
 
 const styles = StyleSheet.create({
-    content: { padding: 16, gap: 8 },
-    label: { fontSize: 13, marginTop: 8 },
-    input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
-    hint: { fontSize: 14 },
-    error: { fontSize: 13 },
-    save: { marginTop: 16, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-    saveText: { fontSize: 16, fontWeight: "600" },
-    delete: { marginTop: 16, alignItems: "center", paddingVertical: 8 },
+    screen: { flex: 1 },
+    content: { flexGrow: 1, paddingHorizontal: 20, gap: 22 },
+    preview: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 24, borderWidth: 1 },
+    previewIcon: { width: 52, height: 52, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+    previewText: { flex: 1, minWidth: 0, gap: 3 },
+    previewName: { fontSize: 17, fontFamily: fonts.extrabold },
+    previewBudget: { fontSize: 14, fontFamily: fonts.semibold, fontVariant: ["tabular-nums"] },
+    group: { gap: 8 },
+    label: { fontSize: 13, fontFamily: fonts.bold },
+    box: { height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, borderRadius: 16, borderWidth: 1.5 },
+    glow: { shadowOpacity: 0.22, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+    input: { flex: 1, fontSize: 17, fontFamily: fonts.bold, paddingVertical: 0 },
+    unit: { fontSize: 14, fontFamily: fonts.bold },
+    errorRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    error: { fontSize: 13, fontFamily: fonts.bold },
+    helper: { fontSize: 13, fontFamily: fonts.semibold, flex: 1 },
+    dot: { width: 7, height: 7, borderRadius: 4 },
+    hint: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semibold },
+    deleteCard: { padding: 16, borderRadius: 18, borderWidth: 1, gap: 4 },
+    deleteTitle: { fontSize: 15, fontFamily: fonts.extrabold },
+    footer: { marginTop: "auto", gap: 10, paddingTop: 8 },
 });

@@ -1,7 +1,7 @@
 // Validation for the envelope and income forms (step 4.3). Pure TypeScript: no React, no Expo.
 
 import { Envelope } from "./envelopes";
-import { toMillimes } from "./money";
+import { formatPlain, toMillimes } from "./money";
 
 export const MAX_NAME_LENGTH = 40;
 
@@ -83,4 +83,39 @@ export function amountToText(millimes: number): string {
     const abs = Math.abs(millimes);
     const text = `${Math.floor(abs / 1000)}.${String(abs % 1000).padStart(3, "0")}`;
     return millimes < 0 ? `-${text}` : text;
+}
+
+export interface AssignmentNote {
+    text: string;
+    /** True when the envelopes would add up to more than the income. */
+    over: boolean;
+}
+
+/**
+ * The line under the budget field: how the typed budget changes what is left to assign from the income.
+ * `editingId` is the envelope being edited (its current budget is not counted twice). Null when adding.
+ */
+export function assignmentNote(
+    income: number,
+    envelopes: readonly Envelope[],
+    editingId: string | null,
+    budgetText: string,
+): AssignmentNote {
+    const others = envelopes.filter((e) => e.id !== editingId).reduce((total, e) => total + e.budgeted, 0);
+    const current = envelopes.find((e) => e.id === editingId)?.budgeted ?? 0;
+    let typed: number;
+    try {
+        typed = toMillimes(budgetText);
+    } catch {
+        return { text: `${formatPlain(income - others)} TND available to assign`, over: income - others < 0 };
+    }
+    if (typed < 0) return { text: "The budget cannot be negative", over: true };
+    const left = income - others - typed;
+    if (left < 0) return { text: `${formatPlain(-left)} TND more than your income`, over: true };
+    const delta = typed - current;
+    if (editingId !== null && delta !== 0) {
+        const how = delta > 0 ? "more" : "less";
+        return { text: `${formatPlain(Math.abs(delta))} ${how} than now. ${formatPlain(left)} TND left to assign.`, over: false };
+    }
+    return { text: `${formatPlain(left)} TND left to assign from your income`, over: false };
 }

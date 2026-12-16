@@ -47,3 +47,8 @@ export function useTheme(): Theme {
 
     return palettes[mounted && scheme === "dark" ? "dark" : "light"];
 }
+
+/** A colour with some transparency, e.g. tint("#C9821E", 0.18). Used for soft backgrounds behind icons and chips. */
+export function tint(hex: string, alpha: number): string {
+    return hex + Math.round(alpha * 255).toString(16).padStart(2, "0");
+}

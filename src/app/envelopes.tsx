@@ -7,11 +7,11 @@ import { GradientFill } from "../components/GradientFill";
 import { HeroBar } from "../components/HeroBar";
 import { Icon } from "../components/Icon";
 import { PressableScale } from "../components/PressableScale";
+import { chipFor, StatusChip } from "../components/StatusChip";
 import { Ring } from "../components/Ring";
 import { dayTitle, daysLeftInMonth, monthTitle } from "../core/dates";
 import { envelopeLook } from "../core/envelopeLook";
 import {
-    EnvelopeStatus,
     expensesInMonth,
     monthStatuses,
     paceAlert,
@@ -21,23 +21,8 @@ import {
 import { formatPlain, formatTND } from "../core/money";
 import { signOut, useAuth } from "../hooks/useAuth";
 import { useBudget } from "../hooks/useBudget";
-import { fonts, Theme, useTheme } from "../hooks/useTheme";
+import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { refresh } from "../lib/budgetStore";
-
-/** Hex colour plus an alpha step, e.g. tint("#C9821E", 0.18). */
-function tint(hex: string, alpha: number): string {
-    return hex + Math.round(alpha * 255).toString(16).padStart(2, "0");
-}
-
-type Chip = { label: string; color: string };
-
-function chipFor(s: EnvelopeStatus, fast: boolean, c: Theme): Chip | null {
-    if (s.level === "over") return null;
-    if (fast) return { label: "Fast pace", color: c.warning };
-    if (s.budgeted > 0 && s.remaining === 0) return { label: "Paid", color: c.accent };
-    if (s.level === "warning") return { label: "Running low", color: c.warning };
-    return null;
-}
 
 export default function EnvelopesScreen() {
     const c = useTheme();
@@ -164,12 +149,12 @@ export default function EnvelopesScreen() {
                             <Animated.View key={s.id} entering={FadeInDown.delay(Math.min(index, 8) * 45).duration(380)}>
                                 <PressableScale
                                     haptic
-                                    onPress={() => router.push({ pathname: "/edit-envelope", params: { id: s.id } })}
+                                    onPress={() => router.push({ pathname: "/envelope", params: { id: s.id } })}
                                     style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}
                                     accessibilityRole="button"
                                     accessibilityLabel={`${s.name}, ${
                                         s.remaining < 0 ? `${formatTND(-s.remaining)} over` : `${formatTND(s.remaining)} left`
-                                    }. Edit`}
+                                    }. Open`}
                                 >
                                     <View style={[styles.iconTile, { backgroundColor: tint(hue, 0.18) }]}>
                                         <Icon name={look.icon} color={hue} size={24} />
@@ -189,11 +174,7 @@ export default function EnvelopesScreen() {
                                             >
                                                 {s.remaining < 0 ? `${formatPlain(-s.remaining)} over` : `${formatPlain(s.remaining)} left`}
                                             </Text>
-                                            {chip ? (
-                                                <View style={[styles.chip, { backgroundColor: tint(chip.color, 0.14) }]}>
-                                                    <Text style={[styles.chipText, { color: chip.color }]}>{chip.label}</Text>
-                                                </View>
-                                            ) : null}
+                                            {chip ? <StatusChip chip={chip} /> : null}
                                         </View>
                                     </View>
                                     <Ring
@@ -312,8 +293,6 @@ const styles = StyleSheet.create({
     cardName: { fontSize: 16, fontFamily: fonts.bold },
     cardSub: { flexDirection: "row", alignItems: "center", gap: 8 },
     cardLeft: { fontSize: 14, fontFamily: fonts.semibold, fontVariant: ["tabular-nums"] },
-    chip: { paddingVertical: 2, paddingHorizontal: 8, borderRadius: 999 },
-    chipText: { fontSize: 11, fontFamily: fonts.extrabold },
     empty: { alignItems: "center", gap: 12, paddingVertical: 26, paddingHorizontal: 12 },
     emptyIcon: { width: 84, height: 84, borderRadius: 28, alignItems: "center", justifyContent: "center" },
     emptyTitle: { fontSize: 20, lineHeight: 26, fontFamily: fonts.extrabold, textAlign: "center" },

@@ -37,5 +37,5 @@
 1. Envelope math (`src/core/envelopes.ts`)  <- done in v1
 2. Local screen listing this month's envelopes (hardcoded data)  <- done in v2 (`src/app/envelopes.tsx`)
 3. Add-expense form  <- done in v3 (`src/app/add-expense.tsx`, `src/core/expenseForm.ts`)
-4. Supabase: auth + sync  <- 4.1 sign-in, 4.2 load + save expenses, 4.3 edit envelopes and income, 4.4 live updates between devices done; visual update V1 (new Home and Add expense) done, V2 (envelope detail, forms), V3 (profile, saved theme, password), V4 (edit/delete/move expenses, archive) next; then: 5.0 monthly budgets + per-envelope carry-over switch
+4. Supabase: auth + sync  <- 4.1 sign-in, 4.2 load + save expenses, 4.3 edit envelopes and income, 4.4 live updates between devices done; visual update V1 (new Home and Add expense) and V2 (envelope detail screen, redesigned envelope and income forms) done, V3 (profile, saved theme, password), V4 (edit/delete/move expenses, archive) next; then: 5.0 monthly budgets + per-envelope carry-over switch
 5. Goals, quick text entry, sharing
