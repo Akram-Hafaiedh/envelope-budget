@@ -1,49 +1,63 @@
 import { Redirect, Stack, useRouter } from "expo-router";
 import { useState } from "react";
-import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput
-} from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { signIn, signUp, useAuth } from "../hooks/useAuth";
-import { useTheme } from "../hooks/useTheme";
+import { GradientFill } from "../components/GradientFill";
+import { Icon } from "../components/Icon";
+import { PrimaryButton } from "../components/PrimaryButton";
+import { AuthFormErrors, AuthMode, friendlyAuthError, isValidEmail, validateAuthForm } from "../core/authForm";
+import { MIN_PASSWORD_LENGTH } from "../core/passwordForm";
+import { sendPasswordReset, signIn, signUp, useAuth } from "../hooks/useAuth";
+import { fonts, tint, useTheme } from "../hooks/useTheme";
+
+/** Removes the browser's focus outline on web. Has no effect on the phone. */
+const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object | undefined;
 
 export default function LoginScreen() {
     const c = useTheme();
     const router = useRouter();
+    const insets = useSafeAreaInsets();
     const { isConfigured, loading: authLoading, session } = useAuth();
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [mode, setMode] = useState<"signin" | "signup">("signin");
+    const [showPassword, setShowPassword] = useState(false);
+    const [mode, setMode] = useState<AuthMode>("signin");
+    const [focus, setFocus] = useState<"email" | "password" | null>(null);
+    const [fieldErrors, setFieldErrors] = useState<AuthFormErrors>({});
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [info, setInfo] = useState<string | null>(null);
 
-    // Already signed in → go to envelopes.
+    // Already signed in: go to the envelopes.
     if (!authLoading && session) {
         return <Redirect href="/envelopes" />;
     }
 
-    async function submit() {
+    const isSignIn = mode === "signin";
+
+    function switchMode() {
+        setMode(isSignIn ? "signup" : "signin");
+        setFieldErrors({});
         setError(null);
         setInfo(null);
+    }
+
+    async function submit() {
+        if (busy) return;
+        setError(null);
+        setInfo(null);
+        const errors = validateAuthForm(email, password, mode);
+        setFieldErrors(errors);
+        if (errors.email || errors.password) return;
         const e = email.trim();
-        if (!e || password.length < 6) {
-            setError("Email and a password of at least 6 characters are required");
-            return;
-        }
         setBusy(true);
-        if (mode === "signin") {
+        if (isSignIn) {
             const result = await signIn(e, password);
             setBusy(false);
             if (result.error) {
-                setError(result.error);
+                setError(friendlyAuthError(result.error));
                 return;
             }
             router.replace("/envelopes");
@@ -52,7 +66,7 @@ export default function LoginScreen() {
         const result = await signUp(e, password);
         setBusy(false);
         if (result.error) {
-            setError(result.error);
+            setError(friendlyAuthError(result.error));
             return;
         }
         if (result.needsConfirmation) {
@@ -63,119 +77,197 @@ export default function LoginScreen() {
         router.replace("/envelopes");
     }
 
-    const input = [
-        styles.input,
-        { color: c.text, backgroundColor: c.card, borderColor: c.track },
+    async function forgot() {
+        if (busy) return;
+        setError(null);
+        setInfo(null);
+        if (!isValidEmail(email)) {
+            setFieldErrors({ email: "Enter your email above, then tap Forgot password" });
+            return;
+        }
+        setBusy(true);
+        const result = await sendPasswordReset(email.trim());
+        setBusy(false);
+        if (result.error) setError(friendlyAuthError(result.error));
+        else setInfo(`If ${email.trim()} has an account, a reset link is on its way.`);
+    }
+
+    const box = (field: "email" | "password", bad: boolean) => [
+        styles.box,
+        {
+            backgroundColor: c.bg,
+            borderColor: bad ? c.over : focus === field ? c.accent : c.track,
+        },
+        focus === field && !bad ? [styles.glow, { shadowColor: c.accent }] : null,
     ];
 
     return (
-        <KeyboardAvoidingView
-            style={[styles.screen, { backgroundColor: c.bg }]}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-            <Stack.Screen options={{ title: mode === "signin" ? "Sign in" : "Create account" }} />
+        <KeyboardAvoidingView style={[styles.screen, { backgroundColor: c.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+            <Stack.Screen options={{ headerShown: false }} />
+            {/* The clip box keeps the oversized curve from making the screen scroll sideways. */}
+            <View style={styles.bandClip} pointerEvents="none">
+                <View style={styles.band}>
+                    <GradientFill stops={[{ offset: 0, color: c.heroA }, { offset: 1, color: c.heroB }]} />
+                </View>
+            </View>
 
-            <Text style={[styles.title, { color: c.text }]}>Envelope Budget</Text>
-            <Text style={[styles.sub, { color: c.muted }]}>
-                {isConfigured
-                    ? "Your data stays in your Supabase project."
-                    : "Supabase is not configured yet. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY, then restart Expo."}
-            </Text>
+            <ScrollView
+                style={styles.scroll}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={[styles.content, { paddingTop: insets.top + 56, paddingBottom: insets.bottom + 24 }]}
+                keyboardShouldPersistTaps="handled"
+            >
+                <View style={styles.brand}>
+                    <View style={styles.logo}>
+                        <Icon name="envelope" color="#FFFFFF" size={26} strokeWidth={1.8} />
+                    </View>
+                    <Text style={styles.heading}>{isSignIn ? "Welcome back" : "Create your account"}</Text>
+                    <Text style={styles.sub}>
+                        {isSignIn ? "Sign in to see what is left in your envelopes." : "Your budget syncs across your devices."}
+                    </Text>
+                </View>
 
-            {!isConfigured ? (
-                <Pressable
-                    style={[styles.button, { backgroundColor: c.accent }]}
-                    onPress={() => router.replace("/envelopes")}
-                >
-                    <Text style={[styles.buttonText, { color: c.onAccent }]}>Continue with sample data</Text>
-                </Pressable>
-            ) : (
-                <>
-                    <Text style={[styles.label, { color: c.muted }]}>Email</Text>
-                    <TextInput
-                        style={input}
-                        value={email}
-                        onChangeText={setEmail}
-                        autoCapitalize="none"
-                        autoComplete="email"
-                        keyboardType="email-address"
-                        placeholder="you@example.com"
-                        placeholderTextColor={c.muted}
-                        editable={!busy}
-                    />
-
-                    <Text style={[styles.label, { color: c.muted }]}>Password</Text>
-                    <TextInput
-                        style={input}
-                        value={password}
-                        onChangeText={setPassword}
-                        secureTextEntry
-                        autoComplete={mode === "signin" ? "password" : "new-password"}
-                        placeholder="••••••••"
-                        placeholderTextColor={c.muted}
-                        editable={!busy}
-                    />
-
-                    {error ? <Text style={[styles.error, { color: c.over }]}>{error}</Text> : null}
-                    {info ? <Text style={[styles.info, { color: c.ok }]}>{info}</Text> : null}
-
-                    <Pressable
-                        style={[styles.button, { backgroundColor: c.accent, opacity: busy ? 0.6 : 1 }]}
-                        onPress={submit}
-                        disabled={busy || authLoading}
-                    >
-                        {busy ? (
-                            <ActivityIndicator color={c.onAccent} />
-                        ) : (
-                            <Text style={[styles.buttonText, { color: c.onAccent }]}>
-                                {mode === "signin" ? "Sign in" : "Create account"}
-                            </Text>
-                        )}
-                    </Pressable>
-
-                    <Pressable
-                        onPress={() => {
-                            setMode(mode === "signin" ? "signup" : "signin");
-                            setError(null);
-                            setInfo(null);
-                        }}
-                        disabled={busy}
-                    >
-                        <Text style={[styles.switch, { color: c.accent }]}>
-                            {mode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
+                {!isConfigured ? (
+                    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}>
+                        <Text style={[styles.cardTitle, { color: c.text }]}>Sync is not set up yet</Text>
+                        <Text style={[styles.help, { color: c.muted }]}>
+                            Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY, then restart Expo.
                         </Text>
-                    </Pressable>
+                        <PrimaryButton label="Continue with sample data" onPress={() => router.replace("/envelopes")} />
+                    </View>
+                ) : (
+                    <>
+                        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}>
+                            {error ? (
+                                <View style={[styles.banner, { backgroundColor: tint(c.over, 0.12) }]} accessibilityRole="alert">
+                                    <Icon name="close" color={c.over} size={16} strokeWidth={2.4} />
+                                    <Text style={[styles.bannerText, { color: c.over }]}>{error}</Text>
+                                </View>
+                            ) : null}
+                            {info ? (
+                                <View style={[styles.banner, { backgroundColor: tint(c.accent, 0.12) }]}>
+                                    <Icon name="check" color={c.accent} size={16} strokeWidth={2.4} />
+                                    <Text style={[styles.bannerText, { color: c.accent }]}>{info}</Text>
+                                </View>
+                            ) : null}
 
-                    <Pressable onPress={() => router.replace("/envelopes")} disabled={busy}>
-                        <Text style={[styles.skip, { color: c.muted }]}>Continue with sample data</Text>
-                    </Pressable>
-                </>
-            )}
+                            <View style={styles.group}>
+                                <Text style={[styles.label, { color: c.muted }]}>Email</Text>
+                                <View style={box("email", !!fieldErrors.email)}>
+                                    <TextInput
+                                        style={[styles.input, { color: c.text }, noOutline]}
+                                        value={email}
+                                        onChangeText={(t) => {
+                                            setEmail(t);
+                                            setFieldErrors((f) => ({ ...f, email: undefined }));
+                                        }}
+                                        onFocus={() => setFocus("email")}
+                                        onBlur={() => setFocus(null)}
+                                        autoCapitalize="none"
+                                        autoCorrect={false}
+                                        autoComplete="email"
+                                        keyboardType="email-address"
+                                        placeholder="you@example.com"
+                                        placeholderTextColor={c.muted}
+                                        selectionColor={c.accent}
+                                        editable={!busy}
+                                        accessibilityLabel="Email"
+                                    />
+                                </View>
+                                {fieldErrors.email ? <Text style={[styles.fieldError, { color: c.over }]}>{fieldErrors.email}</Text> : null}
+                            </View>
+
+                            <View style={styles.group}>
+                                <View style={styles.labelRow}>
+                                    <Text style={[styles.label, { color: c.muted }]}>Password</Text>
+                                    {isSignIn ? (
+                                        <Pressable onPress={forgot} disabled={busy} accessibilityRole="button">
+                                            <Text style={[styles.link, { color: c.accent }]}>Forgot password?</Text>
+                                        </Pressable>
+                                    ) : null}
+                                </View>
+                                <View style={box("password", !!fieldErrors.password)}>
+                                    <TextInput
+                                        style={[styles.input, { color: c.text }, noOutline]}
+                                        value={password}
+                                        onChangeText={(t) => {
+                                            setPassword(t);
+                                            setFieldErrors((f) => ({ ...f, password: undefined }));
+                                        }}
+                                        onFocus={() => setFocus("password")}
+                                        onBlur={() => setFocus(null)}
+                                        secureTextEntry={!showPassword}
+                                        autoCapitalize="none"
+                                        autoCorrect={false}
+                                        autoComplete={isSignIn ? "password" : "new-password"}
+                                        placeholder="••••••••"
+                                        placeholderTextColor={c.muted}
+                                        selectionColor={c.accent}
+                                        editable={!busy}
+                                        onSubmitEditing={submit}
+                                        accessibilityLabel="Password"
+                                    />
+                                    <Pressable
+                                        onPress={() => setShowPassword((v) => !v)}
+                                        hitSlop={10}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                                    >
+                                        <Icon name={showPassword ? "eyeOff" : "eye"} color={c.muted} size={22} strokeWidth={1.9} />
+                                    </Pressable>
+                                </View>
+                                {fieldErrors.password ? (
+                                    <Text style={[styles.fieldError, { color: c.over }]}>{fieldErrors.password}</Text>
+                                ) : !isSignIn ? (
+                                    <Text style={[styles.help, { color: c.muted }]}>At least {MIN_PASSWORD_LENGTH} characters.</Text>
+                                ) : null}
+                            </View>
+
+                            <PrimaryButton label={isSignIn ? "Sign in" : "Create account"} onPress={submit} busy={busy || authLoading} />
+                        </View>
+
+                        <View style={styles.switchRow}>
+                            <Text style={[styles.switchText, { color: c.muted }]}>{isSignIn ? "New here?" : "Already have an account?"}</Text>
+                            <Pressable onPress={switchMode} disabled={busy} accessibilityRole="button">
+                                <Text style={[styles.switchLink, { color: c.accent }]}>{isSignIn ? "Create an account" : "Sign in"}</Text>
+                            </Pressable>
+                        </View>
+
+                        <Pressable onPress={() => router.replace("/envelopes")} disabled={busy} accessibilityRole="button">
+                            <Text style={[styles.skip, { color: c.muted }]}>Continue with sample data</Text>
+                        </Pressable>
+                    </>
+                )}
+            </ScrollView>
         </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
-    screen: { flex: 1, justifyContent: "center", padding: 24, gap: 8 },
-    title: { fontSize: 24, fontWeight: "600", marginBottom: 4 },
-    sub: { fontSize: 14, marginBottom: 16, lineHeight: 20 },
-    label: { fontSize: 13, marginTop: 8 },
-    input: {
-        borderWidth: 1,
-        borderRadius: 10,
-        paddingHorizontal: 14,
-        paddingVertical: 12,
-        fontSize: 16,
-    },
-    button: {
-        marginTop: 16,
-        borderRadius: 10,
-        paddingVertical: 14,
-        alignItems: "center",
-    },
-    buttonText: { fontSize: 16, fontWeight: "600" },
-    error: { fontSize: 13, marginTop: 4 },
-    info: { fontSize: 13, marginTop: 4 },
-    switch: { textAlign: "center", marginTop: 16, fontSize: 14 },
-    skip: { textAlign: "center", marginTop: 24, fontSize: 13 },
+    screen: { flex: 1, overflow: "hidden" },
+    scroll: { flex: 1, width: "100%" },
+    bandClip: { position: "absolute", top: 0, left: 0, right: 0, height: 300, overflow: "hidden" },
+    band: { position: "absolute", left: -80, right: -80, top: -160, height: 460, borderBottomLeftRadius: 600, borderBottomRightRadius: 600, overflow: "hidden" },
+    content: { flexGrow: 1, paddingHorizontal: 24, gap: 22, maxWidth: 520, width: "100%", alignSelf: "center" },
+    brand: { gap: 10 },
+    logo: { width: 52, height: 52, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.18)" },
+    heading: { fontSize: 30, lineHeight: 36, fontFamily: fonts.extrabold, letterSpacing: -0.6, color: "#FFFFFF" },
+    sub: { fontSize: 15, lineHeight: 21, fontFamily: fonts.semibold, color: "rgba(255,255,255,0.85)" },
+    card: { gap: 16, padding: 20, borderRadius: 28, borderWidth: 1, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 20, shadowOffset: { width: 0, height: 12 }, elevation: 4 },
+    cardTitle: { fontSize: 17, fontFamily: fonts.extrabold },
+    banner: { flexDirection: "row", alignItems: "flex-start", gap: 10, padding: 12, borderRadius: 16 },
+    bannerText: { flex: 1, fontSize: 13, lineHeight: 18, fontFamily: fonts.bold },
+    group: { gap: 8 },
+    labelRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
+    label: { fontSize: 13, fontFamily: fonts.bold },
+    link: { fontSize: 13, fontFamily: fonts.extrabold },
+    box: { height: 54, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1.5 },
+    glow: { shadowOpacity: 0.22, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+    input: { flex: 1, minWidth: 0, fontSize: 16, fontFamily: fonts.semibold, paddingVertical: 0 },
+    fieldError: { fontSize: 13, fontFamily: fonts.bold },
+    help: { fontSize: 12, lineHeight: 17, fontFamily: fonts.semibold, paddingHorizontal: 4 },
+    switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+    switchText: { fontSize: 14, fontFamily: fonts.semibold },
+    switchLink: { fontSize: 14, fontFamily: fonts.extrabold },
+    skip: { textAlign: "center", fontSize: 13, fontFamily: fonts.bold },
 });

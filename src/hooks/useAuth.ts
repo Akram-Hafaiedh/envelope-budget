@@ -92,3 +92,11 @@ export async function signOut(): Promise<void> {
   if (!supabase) return;
   await supabase.auth.signOut();
 }
+
+/** Sends the "reset your password" email. The link opens the project's Supabase site address. */
+export async function sendPasswordReset(email: string): Promise<{ error: string | null }> {
+  const supabase = getSupabase();
+  if (!supabase) return { error: "Supabase is not configured" };
+  const { error } = await supabase.auth.resetPasswordForEmail(email);
+  return { error: error?.message ?? null };
+}
