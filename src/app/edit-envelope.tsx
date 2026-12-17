@@ -14,9 +14,10 @@ import {
     validateEnvelopeForm,
 } from "../core/envelopeForm";
 import { envelopeLook } from "../core/envelopeLook";
-import { formatPlain, toMillimes } from "../core/money";
+import { toMillimes } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
+import { useMoney } from "../hooks/useMoney";
 import { addEnvelope, archiveEnvelope, removeEnvelope, updateEnvelope } from "../lib/budgetStore";
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
@@ -25,6 +26,7 @@ const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object |
 /** Add an envelope, or edit one when opened with ?id=... */
 export default function EditEnvelopeScreen() {
     const c = useTheme();
+    const money = useMoney();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { id } = useLocalSearchParams<{ id?: string }>();
@@ -112,9 +114,9 @@ export default function EditEnvelopeScreen() {
     const previewName = name.trim() || "New envelope";
     const look = envelopeLook(name.trim() || "envelope");
     const hue = name.trim() ? c.hues[look.hue] : c.muted;
-    let previewBudget = "0.000";
+    let previewBudget = money.plain(0);
     try {
-        previewBudget = formatPlain(Math.max(0, toMillimes(budget)));
+        previewBudget = money.plain(Math.max(0, toMillimes(budget)));
     } catch {
         // keep the placeholder while the field is empty or half typed
     }
@@ -149,7 +151,7 @@ export default function EditEnvelopeScreen() {
                         <Text style={[styles.previewName, { color: c.text }]} numberOfLines={1}>
                             {previewName}
                         </Text>
-                        <Text style={[styles.previewBudget, { color: c.muted }]}>{previewBudget} TND each month</Text>
+                        <Text style={[styles.previewBudget, { color: c.muted }]}>{previewBudget} {money.code} each month</Text>
                     </View>
                 </View>
 
@@ -197,9 +199,9 @@ export default function EditEnvelopeScreen() {
                             placeholderTextColor={c.muted}
                             keyboardType="decimal-pad"
                             selectionColor={c.accent}
-                            accessibilityLabel="Budget in TND"
+                            accessibilityLabel={`Budget in ${money.code}`}
                         />
-                        <Text style={[styles.unit, { color: c.muted }]}>TND</Text>
+                        <Text style={[styles.unit, { color: c.muted }]}>{money.code}</Text>
                     </View>
                     {errors.budget ? (
                         <View style={styles.errorRow}>

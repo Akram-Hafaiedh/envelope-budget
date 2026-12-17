@@ -1,6 +1,7 @@
 // Validation for the envelope and income forms (step 4.3). Pure TypeScript: no React, no Expo.
 
 import { Envelope } from "./envelopes";
+import { currencyCode, exampleAmounts } from "./currency";
 import { formatPlain, toMillimes } from "./money";
 
 export const MAX_NAME_LENGTH = 40;
@@ -43,7 +44,7 @@ export function validateEnvelopeForm(
         budgeted = toMillimes(input.budget);
         if (budgeted < 0) errors.budget = "The budget cannot be negative";
     } catch {
-        errors.budget = "Enter an amount like 450 or 12.500";
+        errors.budget = `Enter an amount like ${exampleAmounts()}`;
     }
 
     if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -58,7 +59,7 @@ export function validateIncome(text: string): IncomeResult {
         if (income < 0) return { ok: false, error: "Income cannot be negative" };
         return { ok: true, income };
     } catch {
-        return { ok: false, error: "Enter an amount like 1800 or 1800.500" };
+        return { ok: false, error: `Enter an amount like ${exampleAmounts().replace("450", "1800").replace("12.500", "1800.500").replace("12.50", "1800.50")}` };
     }
 }
 
@@ -78,11 +79,9 @@ export function envelopeIdFor(name: string, existing: readonly Envelope[]): stri
     return `${base}-${n}`;
 }
 
-/** 450000 -> "450.000", 12500 -> "12.500": the text to put back in an input when editing. */
+/** 450000 -> "450.000" (TND) or "450.00" (EUR): the text to put back in an input when editing. */
 export function amountToText(millimes: number): string {
-    const abs = Math.abs(millimes);
-    const text = `${Math.floor(abs / 1000)}.${String(abs % 1000).padStart(3, "0")}`;
-    return millimes < 0 ? `-${text}` : text;
+    return formatPlain(millimes);
 }
 
 export interface AssignmentNote {
@@ -107,15 +106,15 @@ export function assignmentNote(
     try {
         typed = toMillimes(budgetText);
     } catch {
-        return { text: `${formatPlain(income - others)} TND available to assign`, over: income - others < 0 };
+        return { text: `${formatPlain(income - others)} ${currencyCode()} available to assign`, over: income - others < 0 };
     }
     if (typed < 0) return { text: "The budget cannot be negative", over: true };
     const left = income - others - typed;
-    if (left < 0) return { text: `${formatPlain(-left)} TND more than your income`, over: true };
+    if (left < 0) return { text: `${formatPlain(-left)} ${currencyCode()} more than your income`, over: true };
     const delta = typed - current;
     if (editingId !== null && delta !== 0) {
         const how = delta > 0 ? "more" : "less";
-        return { text: `${formatPlain(Math.abs(delta))} ${how} than now. ${formatPlain(left)} TND left to assign.`, over: false };
+        return { text: `${formatPlain(Math.abs(delta))} ${how} than now. ${formatPlain(left)} ${currencyCode()} left to assign.`, over: false };
     }
-    return { text: `${formatPlain(left)} TND left to assign from your income`, over: false };
+    return { text: `${formatPlain(left)} ${currencyCode()} left to assign from your income`, over: false };
 }

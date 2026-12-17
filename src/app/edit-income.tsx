@@ -9,9 +9,9 @@ import { TopBar } from "../components/TopBar";
 import { monthTitle } from "../core/dates";
 import { amountToText, validateIncome } from "../core/envelopeForm";
 import { unassigned } from "../core/envelopes";
-import { formatPlain } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, useTheme } from "../hooks/useTheme";
+import { useMoney } from "../hooks/useMoney";
 import { setIncome } from "../lib/budgetStore";
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
@@ -20,6 +20,7 @@ const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object |
 /** The income of the current month. */
 export default function EditIncomeScreen() {
     const c = useTheme();
+    const money = useMoney();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { envelopes, income, month } = useBudget();
@@ -78,14 +79,14 @@ export default function EditIncomeScreen() {
                                 setText(t);
                                 setError(null);
                             }}
-                            placeholder="0.000"
+                            placeholder={money.plain(0)}
                             placeholderTextColor={c.track}
                             keyboardType="decimal-pad"
                             selectionColor={c.accent}
                             autoFocus
-                            accessibilityLabel="Income in TND"
+                            accessibilityLabel={`Income in ${money.code}`}
                         />
-                        <Text style={[styles.unit, { color: c.muted }]}>TND</Text>
+                        <Text style={[styles.unit, { color: c.muted }]}>{money.code}</Text>
                     </View>
                     {error ? <Text style={[styles.error, { color: c.over }]}>{error}</Text> : null}
                 </View>
@@ -108,7 +109,7 @@ export default function EditIncomeScreen() {
                                     In your {envelopes.length} {envelopes.length === 1 ? "envelope" : "envelopes"}
                                 </Text>
                             </View>
-                            <Text style={[styles.legendValue, { color: c.text }]}>{formatPlain(assigned)}</Text>
+                            <Text style={[styles.legendValue, { color: c.text }]}>{money.plain(assigned)}</Text>
                         </View>
                         <View style={styles.legendRow}>
                             <View style={styles.legendLabel}>
@@ -117,7 +118,7 @@ export default function EditIncomeScreen() {
                                     {over ? "Over-assigned" : "Not assigned yet"}
                                 </Text>
                             </View>
-                            <Text style={[styles.legendValue, { color: over ? c.over : c.text }]}>{formatPlain(Math.abs(free))}</Text>
+                            <Text style={[styles.legendValue, { color: over ? c.over : c.text }]}>{money.plain(Math.abs(free))}</Text>
                         </View>
                     </View>
                 </View>

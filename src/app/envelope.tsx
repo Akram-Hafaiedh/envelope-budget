@@ -11,13 +11,14 @@ import { TopBar } from "../components/TopBar";
 import { expenseDateLabel, monthTitle, perDayLeft } from "../core/dates";
 import { envelopeLook } from "../core/envelopeLook";
 import { expensesInMonth, monthStatuses, paceAlert } from "../core/envelopes";
-import { formatPlain, formatTND } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
+import { useMoney } from "../hooks/useMoney";
 
 /** One envelope: how much is left and the expenses of this month. Opened with ?id=... */
 export default function EnvelopeScreen() {
     const c = useTheme();
+    const money = useMoney();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { id } = useLocalSearchParams<{ id?: string }>();
@@ -86,19 +87,19 @@ export default function EnvelopeScreen() {
                         <View style={styles.leftRow}>
                             <Text
                                 style={[styles.left, { color: over ? c.over : c.text }]}
-                                accessibilityLabel={over ? `${formatTND(-status.remaining)} over budget` : `${formatTND(status.remaining)} left`}
+                                accessibilityLabel={over ? `${money.format(-status.remaining)} over budget` : `${money.format(status.remaining)} left`}
                             >
-                                {formatPlain(Math.abs(status.remaining))}
+                                {money.plain(Math.abs(status.remaining))}
                             </Text>
-                            <Text style={[styles.leftUnit, { color: over ? c.over : c.muted }]}>{over ? "TND over" : "TND left"}</Text>
+                            <Text style={[styles.leftUnit, { color: over ? c.over : c.muted }]}>{over ? `${money.code} over` : `${money.code} left`}</Text>
                         </View>
                         <HeroBar percent={status.usedPercent} fill={barColor} track={c.track} />
                     </View>
 
                     <View style={styles.tiles}>
-                        <Figure label="Budget" value={formatPlain(status.budgeted)} />
-                        <Figure label="Spent" value={formatPlain(status.spent)} />
-                        <Figure label="Per day left" value={formatPlain(perDayLeft(status.remaining, today))} />
+                        <Figure label="Budget" value={money.plain(status.budgeted)} />
+                        <Figure label="Spent" value={money.plain(status.spent)} />
+                        <Figure label="Per day left" value={money.plain(perDayLeft(status.remaining, today))} />
                     </View>
                 </View>
 
@@ -134,7 +135,7 @@ export default function EnvelopeScreen() {
                                     </Text>
                                     <Text style={[styles.rowDate, { color: c.muted }]}>{expenseDateLabel(e.date, today)}</Text>
                                 </View>
-                                <Text style={[styles.rowAmount, { color: c.text }]}>{formatPlain(e.amount)}</Text>
+                                <Text style={[styles.rowAmount, { color: c.text }]}>{money.plain(e.amount)}</Text>
                             </Pressable>
                         ))}
                     </View>

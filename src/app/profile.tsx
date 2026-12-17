@@ -7,6 +7,7 @@ import { Icon, UiIconName } from "../components/Icon";
 import { PressableScale } from "../components/PressableScale";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { TopBar } from "../components/TopBar";
+import { findCurrency } from "../core/currency";
 import { initialOf, shownName, ThemePreference, validateDisplayName } from "../core/profile";
 import { signOut, useAuth } from "../hooks/useAuth";
 import { useProfile } from "../hooks/useProfile";
@@ -196,10 +197,20 @@ export default function ProfileScreen() {
                                         <Icon name="chevron" color={c.accent} size={16} strokeWidth={2.4} />
                                     </View>
                                 </PressableScale>
-                                <View style={[styles.row, styles.rowBorder, { borderTopColor: c.track }]}>
+                                <PressableScale
+                                    onPress={() => router.push("/currency")}
+                                    style={[styles.row, styles.rowBorder, { borderTopColor: c.track }]}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Change currency"
+                                >
                                     <Text style={[styles.rowLabel, { color: c.text }]}>Currency</Text>
-                                    <Text style={[styles.rowValue, { color: c.muted }]}>Tunisian dinar (TND)</Text>
-                                </View>
+                                    <View style={styles.change}>
+                                        <Text style={[styles.rowValue, { color: c.muted }]}>
+                                            {findCurrency(profile.currency)?.name ?? profile.currency} ({profile.currency})
+                                        </Text>
+                                        <Icon name="chevron" color={c.muted} size={16} strokeWidth={2.4} />
+                                    </View>
+                                </PressableScale>
                             </View>
                         </View>
 

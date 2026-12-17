@@ -9,9 +9,10 @@ import { PressableScale } from "./PressableScale";
 import { envelopeLook } from "../core/envelopeLook";
 import { addDays, Expense, monthStatuses } from "../core/envelopes";
 import { ExpenseFormErrors, NewExpense, recentNotes, remainingAfter, validateExpenseForm } from "../core/expenseForm";
-import { formatPlain, toMillimes } from "../core/money";
+import { toMillimes } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
+import { useMoney } from "../hooks/useMoney";
 import type { SaveResult } from "../lib/budgetStore";
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
@@ -43,6 +44,7 @@ type Props = {
 
 export function ExpenseForm({ title, initial, original, submitLabel, showAmountInButton, onSubmit, onDelete }: Props) {
     const c = useTheme();
+    const money = useMoney();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { envelopes, expenses, today, month } = useBudget();
@@ -157,14 +159,14 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                                 setAmount(t);
                                 setErrors((e) => ({ ...e, amount: undefined }));
                             }}
-                            placeholder="0.000"
+                            placeholder={money.plain(0)}
                             placeholderTextColor={c.track}
                             keyboardType="decimal-pad"
                             selectionColor={c.accent}
                             autoFocus={!original}
-                            accessibilityLabel="Amount in TND"
+                            accessibilityLabel={`Amount in ${money.code}`}
                         />
-                        <Text style={[styles.unit, { color: c.muted }]}>TND</Text>
+                        <Text style={[styles.unit, { color: c.muted }]}>{money.code}</Text>
                     </View>
                     {errors.amount ? <Text style={[styles.error, { color: c.over }]}>{errors.amount}</Text> : null}
                     {selected ? (
@@ -178,11 +180,11 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                             <Text style={[styles.afterText, { color: after !== null && after < 0 ? c.over : c.accent }]}>
                                 {after === null
                                     ? selected.remaining < 0
-                                        ? `${selected.name} is already ${formatPlain(-selected.remaining)} over`
-                                        : `${formatPlain(selected.remaining)} left in ${selected.name}`
+                                        ? `${selected.name} is already ${money.plain(-selected.remaining)} over`
+                                        : `${money.plain(selected.remaining)} left in ${selected.name}`
                                     : after < 0
-                                      ? `${selected.name} will be ${formatPlain(-after)} over`
-                                      : `${formatPlain(after)} left in ${selected.name} after this`}
+                                      ? `${selected.name} will be ${money.plain(-after)} over`
+                                      : `${money.plain(after)} left in ${selected.name} after this`}
                             </Text>
                         </View>
                     ) : null}
@@ -316,7 +318,7 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                         accessibilityRole="button"
                     >
                         <Text style={[styles.saveText, { color: c.onAccent }]}>
-                            {busy ? "Saving..." : showAmountInButton && typed ? `Save ${formatPlain(typed)} TND` : submitLabel}
+                            {busy ? "Saving..." : showAmountInButton && typed ? `Save ${money.plain(typed)} ${money.code}` : submitLabel}
                         </Text>
                     </PressableScale>
                     {onDelete ? (

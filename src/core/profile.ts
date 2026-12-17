@@ -1,5 +1,7 @@
 // What the person chooses to keep on their account (step V3). Pure TypeScript: no React, no Expo.
 
+import { DEFAULT_CURRENCY } from "./currency";
+
 export const THEME_PREFERENCES = ["system", "light", "dark"] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
@@ -8,9 +10,11 @@ export interface Profile {
     displayName: string;
     /** "system" follows the phone's light or dark setting. */
     theme: ThemePreference;
+    /** Code of the currency shown next to amounts (step V6), e.g. "TND". Only a label: nothing is converted. */
+    currency: string;
 }
 
-export const DEFAULT_PROFILE: Profile = { displayName: "", theme: "system" };
+export const DEFAULT_PROFILE: Profile = { displayName: "", theme: "system", currency: DEFAULT_CURRENCY };
 
 export const MAX_DISPLAY_NAME_LENGTH = 40;
 

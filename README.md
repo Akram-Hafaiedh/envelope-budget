@@ -46,3 +46,5 @@ npx jest
 - `src/hooks/`, `src/lib/`  state, auth and the Supabase client
 - `src/components/`  shared UI (none yet)
 - `supabase/`   database schema and migrations
+
+The currency choice (step V6) needs `supabase/migrations/2026-12-17-profile-currency.sql` run once on an existing project.

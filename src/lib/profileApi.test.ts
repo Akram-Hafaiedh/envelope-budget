@@ -23,7 +23,7 @@ describe("supabaseProfileApi.load", () => {
     it("reads this person's row", async () => {
         const { client, calls } = fakeClient({ data: { user_id: "u1", display_name: "Akram", theme: "dark", updated_at: "x" }, error: null });
         const profile = await supabaseProfileApi(client).load("u1");
-        expect(profile).toEqual({ displayName: "Akram", theme: "dark" });
+        expect(profile).toEqual({ displayName: "Akram", theme: "dark", currency: "TND" });
         expect(calls).toContainEqual({ method: "from", args: ["profiles"] });
         expect(calls).toContainEqual({ method: "eq", args: ["user_id", "u1"] });
     });
@@ -47,13 +47,13 @@ describe("supabaseProfileApi.load", () => {
 describe("supabaseProfileApi.save", () => {
     it("upserts the row of this person", async () => {
         const { client, calls } = fakeClient({ data: null, error: null });
-        await supabaseProfileApi(client).save("u1", { displayName: "Akram", theme: "light" });
+        await supabaseProfileApi(client).save("u1", { displayName: "Akram", theme: "light", currency: "EUR" });
         const upsert = calls.find((c) => c.method === "upsert");
-        expect(upsert?.args[0]).toMatchObject({ user_id: "u1", display_name: "Akram", theme: "light" });
+        expect(upsert?.args[0]).toMatchObject({ user_id: "u1", display_name: "Akram", theme: "light", currency: "EUR" });
     });
 
     it("throws the database message", async () => {
         const { client } = fakeClient({ data: null, error: { message: "denied" } });
-        await expect(supabaseProfileApi(client).save("u1", { displayName: "", theme: "system" })).rejects.toThrow("denied");
+        await expect(supabaseProfileApi(client).save("u1", { displayName: "", theme: "system", currency: "TND" })).rejects.toThrow("denied");
     });
 });

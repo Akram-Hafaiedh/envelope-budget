@@ -7,14 +7,15 @@ import { Icon } from "../components/Icon";
 import { PressableScale } from "../components/PressableScale";
 import { TopBar } from "../components/TopBar";
 import { envelopeLook } from "../core/envelopeLook";
-import { formatPlain } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
+import { useMoney } from "../hooks/useMoney";
 import { restoreEnvelope } from "../lib/budgetStore";
 
 /** Envelopes that were archived. Restoring one puts it back on the home list. */
 export default function ArchivedScreen() {
     const c = useTheme();
+    const money = useMoney();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { archived } = useBudget();
@@ -61,7 +62,7 @@ export default function ArchivedScreen() {
                                         <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
                                             {e.name}
                                         </Text>
-                                        <Text style={[styles.hint, { color: c.muted }]}>{formatPlain(e.budgeted)} TND each month</Text>
+                                        <Text style={[styles.hint, { color: c.muted }]}>{money.plain(e.budgeted)} {money.code} each month</Text>
                                     </View>
                                     <PressableScale
                                         haptic

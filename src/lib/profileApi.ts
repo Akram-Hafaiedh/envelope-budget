@@ -3,6 +3,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { parseCurrency } from "../core/currency";
 import { Profile, parseTheme } from "../core/profile";
 import type { Database } from "./supabase";
 
@@ -19,13 +20,14 @@ export function supabaseProfileApi(client: SupabaseClient<Database>): ProfileApi
             const { data, error } = await client.from("profiles").select("*").eq("user_id", userId).maybeSingle();
             if (error) throw new Error(error.message);
             if (!data) return null;
-            return { displayName: data.display_name, theme: parseTheme(data.theme) };
+            return { displayName: data.display_name, theme: parseTheme(data.theme), currency: parseCurrency(data.currency) };
         },
         async save(userId, profile) {
             const { error } = await client.from("profiles").upsert({
                 user_id: userId,
                 display_name: profile.displayName,
                 theme: profile.theme,
+                currency: profile.currency,
                 updated_at: new Date().toISOString(),
             });
             if (error) throw new Error(error.message);

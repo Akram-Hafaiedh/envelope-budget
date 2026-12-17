@@ -93,18 +93,21 @@ export type Database = {
           user_id: string;
           display_name: string;
           theme: string;
+          currency: string;
           updated_at: string;
         };
         Insert: {
           user_id: string;
           display_name?: string;
           theme?: string;
+          currency?: string;
           updated_at?: string;
         };
         Update: {
           user_id?: string;
           display_name?: string;
           theme?: string;
+          currency?: string;
           updated_at?: string;
         };
         Relationships: [];

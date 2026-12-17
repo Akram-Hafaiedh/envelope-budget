@@ -1,3 +1,4 @@
+import { formatMoney } from "../core/money";
 import type { Profile } from "../core/profile";
 import type { ProfileApi } from "./profileApi";
 import {
@@ -41,7 +42,7 @@ function fakeApi(stored: Profile | null = null) {
     return { api, saved };
 }
 
-const AKRAM: Profile = { displayName: "Akram", theme: "dark" };
+const AKRAM: Profile = { displayName: "Akram", theme: "dark", currency: "TND" };
 
 beforeEach(() => resetProfileStore());
 
@@ -81,7 +82,7 @@ describe("connectProfile", () => {
 
     it("shows the copy on the phone first, before the account answers", async () => {
         const { storage } = memoryStorage({ "profile:u1": JSON.stringify(AKRAM) });
-        const { api } = fakeApi({ displayName: "Akram", theme: "light" });
+        const { api } = fakeApi({ displayName: "Akram", theme: "light", currency: "TND" });
         let release = () => {};
         api.loadGate = new Promise<void>((r) => (release = r));
         const pending = connectProfile(api, "u1", storage);
@@ -145,7 +146,7 @@ describe("saveProfile", () => {
         const result = saveProfile({ theme: "light" });
         expect(getProfileState().theme).toBe("light");
         expect(await result).toEqual({ ok: true });
-        expect(saved).toEqual([{ displayName: "Akram", theme: "light" }]);
+        expect(saved).toEqual([{ displayName: "Akram", theme: "light", currency: "TND" }]);
         expect(JSON.parse(data.get("profile:last") as string).theme).toBe("light");
     });
 
@@ -167,8 +168,8 @@ describe("saveProfile", () => {
         const second = saveProfile({ displayName: "Akram H" });
         await Promise.all([first, second]);
         expect(saved).toEqual([
-            { displayName: "Akram", theme: "light" },
-            { displayName: "Akram H", theme: "light" },
+            { displayName: "Akram", theme: "light", currency: "TND" },
+            { displayName: "Akram H", theme: "light", currency: "TND" },
         ]);
         expect(getProfileState()).toMatchObject({ displayName: "Akram H", theme: "light" });
     });
@@ -177,5 +178,40 @@ describe("saveProfile", () => {
         const result = await saveProfile({ theme: "dark" });
         expect(result.ok).toBe(false);
         expect(getProfileState().theme).toBe("system");
+    });
+});
+
+describe("currency on the profile (step V6)", () => {
+    beforeEach(() => resetProfileStore());
+    afterEach(() => resetProfileStore());
+
+    it("is saved with the profile and sets how money is shown", async () => {
+        const { api, saved } = fakeApi(AKRAM);
+        await connectProfile(api, "u1", memoryStorage().storage);
+        expect(formatMoney(12500)).toBe("12,500 TND");
+        const result = await saveProfile({ currency: "EUR" });
+        expect(result.ok).toBe(true);
+        expect(saved.at(-1)).toMatchObject({ currency: "EUR" });
+        expect(formatMoney(12500)).toBe("12,50 EUR");
+    });
+
+    it("goes back to the old currency when the account refuses the change", async () => {
+        const { api } = fakeApi(AKRAM);
+        await connectProfile(api, "u1", memoryStorage().storage);
+        api.failNext = "denied";
+        await saveProfile({ currency: "USD" });
+        expect(getProfileState().currency).toBe("TND");
+        expect(formatMoney(12500)).toBe("12,500 TND");
+    });
+
+    it("an unknown saved code becomes TND, and signing out resets it", async () => {
+        const odd = memoryStorage({ "profile:last": JSON.stringify({ displayName: "A", theme: "dark", currency: "XYZ" }) });
+        await hydrateProfile(odd.storage);
+        expect(getProfileState().currency).toBe("TND");
+        const { api } = fakeApi({ ...AKRAM, currency: "EUR" });
+        await connectProfile(api, "u1", memoryStorage().storage);
+        expect(formatMoney(1000)).toBe("1,00 EUR");
+        disconnectProfile();
+        expect(formatMoney(1000)).toBe("1,000 TND");
     });
 });

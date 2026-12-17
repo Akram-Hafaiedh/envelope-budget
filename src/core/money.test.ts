@@ -1,4 +1,6 @@
-import { add, formatPlain, formatTND, subtract, sum, toMillimes } from "./money";
+import { setActiveCurrency } from "./currency";
+import { amountToText } from "./envelopeForm";
+import { add, formatMoney, formatPlain, formatTND, subtract, sum, toMillimes } from "./money";
 
 describe("toMillimes", () => {
     it.each([
@@ -72,5 +74,40 @@ describe("formatPlain", () => {
 
     it("keeps the minus sign", () => {
         expect(formatPlain(-12000)).toBe("-12.000");
+    });
+});
+
+describe("another currency (step V6)", () => {
+    afterEach(() => setActiveCurrency("TND"));
+
+    it("TND keeps 3 decimals", () => {
+        expect(formatMoney(12500)).toBe("12,500 TND");
+        expect(formatPlain(311000)).toBe("311.000");
+        expect(amountToText(450000)).toBe("450.000");
+    });
+
+    it("EUR shows 2 decimals, rounding the third half away from zero", () => {
+        setActiveCurrency("EUR");
+        expect(formatMoney(12500)).toBe("12,50 EUR");
+        expect(formatPlain(311000)).toBe("311.00");
+        expect(formatPlain(12505)).toBe("12.51");
+        expect(formatPlain(12504)).toBe("12.50");
+        expect(formatPlain(-12505)).toBe("-12.51");
+        expect(formatPlain(-4)).toBe("0.00");
+        expect(amountToText(450000)).toBe("450.00");
+    });
+
+    it("EUR accepts at most 2 decimals when typing", () => {
+        setActiveCurrency("EUR");
+        expect(toMillimes("12.5")).toBe(12500);
+        expect(toMillimes("12,50")).toBe(12500);
+        expect(() => toMillimes("12.505")).toThrow();
+    });
+
+    it("LYD has 3 decimals like TND, and an unknown code falls back to TND", () => {
+        setActiveCurrency("LYD");
+        expect(formatMoney(12500)).toBe("12,500 LYD");
+        setActiveCurrency("???");
+        expect(formatMoney(12500)).toBe("12,500 TND");
     });
 });

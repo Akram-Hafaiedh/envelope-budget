@@ -3,6 +3,7 @@
 // Signed in: loaded from the account. A copy is kept on the phone so the right theme shows before the answer arrives.
 // Screens read it through useProfile.
 
+import { parseCurrency, setActiveCurrency } from "../core/currency";
 import { DEFAULT_PROFILE, Profile, parseTheme } from "../core/profile";
 import type { ProfileApi } from "./profileApi";
 
@@ -36,6 +37,7 @@ const listeners = new Set<() => void>();
 
 function set(next: ProfileState): void {
     state = next;
+    setActiveCurrency(next.currency); // money is formatted with the person's currency everywhere
     listeners.forEach((l) => l());
 }
 
@@ -46,8 +48,12 @@ function parseProfile(text: string | null): Profile | null {
     try {
         const raw: unknown = JSON.parse(text);
         if (typeof raw !== "object" || raw === null) return null;
-        const { displayName, theme } = raw as Record<string, unknown>;
-        return { displayName: typeof displayName === "string" ? displayName : "", theme: parseTheme(theme) };
+        const { displayName, theme, currency } = raw as Record<string, unknown>;
+        return {
+            displayName: typeof displayName === "string" ? displayName : "",
+            theme: parseTheme(theme),
+            currency: parseCurrency(currency),
+        };
     } catch {
         return null;
     }
@@ -135,7 +141,7 @@ export function saveProfile(patch: Partial<Profile>): Promise<ProfileSaveResult>
     const run = epoch;
     const theApi = api;
     const uid = userId;
-    const before: Profile = { displayName: state.displayName, theme: state.theme };
+    const before: Profile = { displayName: state.displayName, theme: state.theme, currency: state.currency };
     const next: Profile = { ...before, ...patch };
     set({ ...state, ...next });
 
@@ -161,5 +167,6 @@ export function resetProfileStore(): void {
     storage = null;
     queue = Promise.resolve();
     state = initial();
+    setActiveCurrency(state.currency);
     listeners.clear();
 }

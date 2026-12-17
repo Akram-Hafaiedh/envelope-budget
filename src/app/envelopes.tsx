@@ -19,15 +19,16 @@ import {
     totals,
     unassigned,
 } from "../core/envelopes";
-import { formatPlain, formatTND } from "../core/money";
 import { useAuth } from "../hooks/useAuth";
 import { useProfile } from "../hooks/useProfile";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
+import { useMoney } from "../hooks/useMoney";
 import { refresh } from "../lib/budgetStore";
 
 export default function EnvelopesScreen() {
     const c = useTheme();
+    const money = useMoney();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { envelopes, archived, expenses, income, today, month, source, loading, error } = useBudget();
@@ -96,17 +97,17 @@ export default function EnvelopesScreen() {
                     <View style={styles.heroTop}>
                         <Text style={styles.heroLabel}>Left to spend</Text>
                         <View style={styles.heroAmountRow}>
-                            <Text style={styles.heroAmount} accessibilityLabel={`${formatTND(sum.remaining)} left to spend`}>
-                                {formatPlain(sum.remaining)}
+                            <Text style={styles.heroAmount} accessibilityLabel={`${money.format(sum.remaining)} left to spend`}>
+                                {money.plain(sum.remaining)}
                             </Text>
-                            <Text style={styles.heroUnit}>TND</Text>
+                            <Text style={styles.heroUnit}>{money.code}</Text>
                         </View>
                     </View>
                     <View style={styles.heroBarBlock}>
                         <HeroBar percent={spentPercent} fill="#FFFFFF" track="rgba(255,255,255,0.2)" />
                         <View style={styles.heroBarLabels}>
-                            <Text style={styles.heroSmall}>{formatPlain(sum.spent)} spent</Text>
-                            <Text style={styles.heroSmall}>of {formatPlain(sum.budgeted)} budgeted</Text>
+                            <Text style={styles.heroSmall}>{money.plain(sum.spent)} spent</Text>
+                            <Text style={styles.heroSmall}>of {money.plain(sum.budgeted)} budgeted</Text>
                         </View>
                     </View>
                     <View style={styles.tiles}>
@@ -114,14 +115,14 @@ export default function EnvelopesScreen() {
                             style={styles.tile}
                             onPress={() => router.push("/edit-income")}
                             accessibilityRole="button"
-                            accessibilityLabel={`Income ${formatTND(income)}. Edit income`}
+                            accessibilityLabel={`Income ${money.format(income)}. Edit income`}
                         >
                             <Text style={styles.tileLabel}>Income</Text>
-                            <Text style={styles.tileValue}>{formatPlain(income)}</Text>
+                            <Text style={styles.tileValue}>{money.plain(income)}</Text>
                         </Pressable>
                         <View style={styles.tile}>
                             <Text style={styles.tileLabel}>{free < 0 ? "Over-assigned" : "Unassigned"}</Text>
-                            <Text style={styles.tileValue}>{formatPlain(Math.abs(free))}</Text>
+                            <Text style={styles.tileValue}>{money.plain(Math.abs(free))}</Text>
                         </View>
                         <View style={styles.tile}>
                             <Text style={styles.tileLabel}>Days left</Text>
@@ -172,7 +173,7 @@ export default function EnvelopesScreen() {
                                     style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}
                                     accessibilityRole="button"
                                     accessibilityLabel={`${s.name}, ${
-                                        s.remaining < 0 ? `${formatTND(-s.remaining)} over` : `${formatTND(s.remaining)} left`
+                                        s.remaining < 0 ? `${money.format(-s.remaining)} over` : `${money.format(s.remaining)} left`
                                     }. Open`}
                                 >
                                     <View style={[styles.iconTile, { backgroundColor: tint(hue, 0.18) }]}>
@@ -191,7 +192,7 @@ export default function EnvelopesScreen() {
                                                         : { color: c.muted },
                                                 ]}
                                             >
-                                                {s.remaining < 0 ? `${formatPlain(-s.remaining)} over` : `${formatPlain(s.remaining)} left`}
+                                                {s.remaining < 0 ? `${money.plain(-s.remaining)} over` : `${money.plain(s.remaining)} left`}
                                             </Text>
                                             {chip ? <StatusChip chip={chip} /> : null}
                                         </View>
@@ -224,7 +225,7 @@ export default function EnvelopesScreen() {
                                             {e.note ? `${envelopeName} · ${e.date}` : e.date}
                                         </Text>
                                     </View>
-                                    <Text style={[styles.recentAmount, { color: c.text }]}>{formatPlain(e.amount)}</Text>
+                                    <Text style={[styles.recentAmount, { color: c.text }]}>{money.plain(e.amount)}</Text>
                                 </View>
                             );
                         })}
