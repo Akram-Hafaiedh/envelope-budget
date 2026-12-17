@@ -1,5 +1,5 @@
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GradientFill } from "../components/GradientFill";
@@ -117,7 +117,17 @@ export default function EnvelopeScreen() {
                 ) : (
                     <View style={[styles.list, { backgroundColor: c.card, borderColor: c.track }]}>
                         {list.map((e, index) => (
-                            <View key={e.id} style={[styles.row, index > 0 && { borderTopWidth: 1, borderTopColor: c.track }]}>
+                            <Pressable
+                                key={e.id}
+                                onPress={() => router.push({ pathname: "/edit-expense", params: { id: e.id } })}
+                                style={({ pressed }) => [
+                                    styles.row,
+                                    index > 0 && { borderTopWidth: 1, borderTopColor: c.track },
+                                    pressed && { backgroundColor: tint(c.accent, 0.08) },
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Edit expense ${e.note ?? status.name}`}
+                            >
                                 <View style={styles.rowText}>
                                     <Text style={[styles.rowNote, { color: c.text }]} numberOfLines={1}>
                                         {e.note ?? status.name}
@@ -125,7 +135,7 @@ export default function EnvelopeScreen() {
                                     <Text style={[styles.rowDate, { color: c.muted }]}>{expenseDateLabel(e.date, today)}</Text>
                                 </View>
                                 <Text style={[styles.rowAmount, { color: c.text }]}>{formatPlain(e.amount)}</Text>
-                            </View>
+                            </Pressable>
                         ))}
                     </View>
                 )}

@@ -7,6 +7,8 @@ export interface EnvelopeRow {
   id: string;
   name: string;
   budgeted: number;
+  /** Set when the envelope is archived. */
+  archived_at?: string | null;
 }
 
 export interface ExpenseRow {

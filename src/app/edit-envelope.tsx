@@ -17,7 +17,7 @@ import { envelopeLook } from "../core/envelopeLook";
 import { formatPlain, toMillimes } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
-import { addEnvelope, removeEnvelope, updateEnvelope } from "../lib/budgetStore";
+import { addEnvelope, archiveEnvelope, removeEnvelope, updateEnvelope } from "../lib/budgetStore";
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
 const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object | undefined;
@@ -62,6 +62,24 @@ export default function EditEnvelopeScreen() {
         close();
     }
 
+    // Back to the list: going "back" would land on the detail screen of an envelope that is no longer shown.
+    function leaveToList() {
+        router.dismissTo("/envelopes");
+    }
+
+    async function archive() {
+        if (!editing || busy) return;
+        setBusy(true);
+        setSaveError(null);
+        const done = await archiveEnvelope(editing.id);
+        setBusy(false);
+        if (!done.ok) {
+            setSaveError(done.error);
+            return;
+        }
+        leaveToList();
+    }
+
     async function remove() {
         if (!editing || busy) return;
         if (!confirmDelete) {
@@ -77,7 +95,7 @@ export default function EditEnvelopeScreen() {
             setSaveError(removed.error);
             return;
         }
-        close();
+        leaveToList();
     }
 
     // Opened for an envelope that is not there (deleted on another device, or the budget is still loading).
@@ -199,18 +217,30 @@ export default function EditEnvelopeScreen() {
                 {editing ? (
                     <View style={styles.group}>
                         <Pressable
-                            onPress={remove}
+                            onPress={archive}
                             disabled={busy}
                             accessibilityRole="button"
-                            style={[styles.deleteCard, { backgroundColor: c.card, borderColor: confirmDelete ? c.over : c.track }]}
+                            accessibilityLabel="Archive envelope"
+                            style={[styles.archiveCard, { backgroundColor: c.card, borderColor: c.track }]}
                         >
+                            <View style={[styles.archiveIcon, { backgroundColor: tint(c.accent, 0.12) }]}>
+                                <Icon name="archive" color={c.accent} size={20} strokeWidth={2} />
+                            </View>
+                            <View style={styles.previewText}>
+                                <Text style={[styles.archiveTitle, { color: c.text }]}>Archive envelope</Text>
+                                <Text style={[styles.hint, { color: c.muted }]}>
+                                    Hides it from your list. Its expenses stay in your history, and you can bring it back.
+                                </Text>
+                            </View>
+                        </Pressable>
+                        <Pressable onPress={remove} disabled={busy} accessibilityRole="button" style={styles.deleteLink}>
                             <Text style={[styles.deleteTitle, { color: c.over }]}>
                                 {confirmDelete ? "Tap again to delete this envelope" : "Delete envelope"}
                             </Text>
-                            <Text style={[styles.hint, { color: c.muted }]}>
-                                You can delete an envelope once it has no expenses.
-                            </Text>
                         </Pressable>
+                        <Text style={[styles.hint, { color: c.muted, textAlign: "center" }]}>
+                            You can delete an envelope once it has no expenses. Until then, archive it.
+                        </Text>
                     </View>
                 ) : null}
 
@@ -242,7 +272,10 @@ const styles = StyleSheet.create({
     helper: { fontSize: 13, fontFamily: fonts.semibold, flex: 1 },
     dot: { width: 7, height: 7, borderRadius: 4 },
     hint: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semibold },
-    deleteCard: { padding: 16, borderRadius: 18, borderWidth: 1, gap: 4 },
+    archiveCard: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 18, borderWidth: 1 },
+    archiveIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+    archiveTitle: { fontSize: 15, fontFamily: fonts.extrabold },
+    deleteLink: { alignItems: "center", paddingVertical: 12 },
     deleteTitle: { fontSize: 15, fontFamily: fonts.extrabold },
     footer: { marginTop: "auto", gap: 10, paddingTop: 8 },
 });

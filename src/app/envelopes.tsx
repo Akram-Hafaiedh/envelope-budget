@@ -30,7 +30,7 @@ export default function EnvelopesScreen() {
     const c = useTheme();
     const router = useRouter();
     const insets = useSafeAreaInsets();
-    const { envelopes, expenses, income, today, month, source, loading, error } = useBudget();
+    const { envelopes, archived, expenses, income, today, month, source, loading, error } = useBudget();
     const { session, isConfigured } = useAuth();
     const profile = useProfile();
     const statuses = monthStatuses(envelopes, expenses, month);
@@ -38,6 +38,7 @@ export default function EnvelopesScreen() {
     const free = unassigned(income, envelopes);
     const spentPercent = sum.budgeted > 0 ? (sum.spent * 100) / sum.budgeted : 0;
     const recent = expensesInMonth(expenses, month)
+        .filter((e) => envelopes.some((x) => x.id === e.envelopeId))
         .reverse()
         .sort((a, b) => b.date.localeCompare(a.date))
         .slice(0, 6);
@@ -227,6 +228,14 @@ export default function EnvelopesScreen() {
                                 </View>
                             );
                         })}
+                    </View>
+                ) : null}
+
+                {archived.length > 0 ? (
+                    <View style={styles.account}>
+                        <Link href="/archived" style={[styles.sectionLink, { color: c.muted }]} accessibilityRole="button">
+                            Archived envelopes ({archived.length})
+                        </Link>
                     </View>
                 ) : null}
 

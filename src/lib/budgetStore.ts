@@ -13,7 +13,10 @@ import { SAMPLE_INCOME, SAMPLE_MONTH, SAMPLE_TODAY, sampleEnvelopes, sampleExpen
 export type Source = "sample" | "synced";
 
 export interface BudgetState {
+  /** Envelopes that are not archived. */
   envelopes: readonly Envelope[];
+  /** Archived envelopes: hidden from the lists and totals, their expenses stay in the history. */
+  archived: readonly Envelope[];
   expenses: readonly Expense[];
   /** Income for the month, in millimes. */
   income: number;
@@ -34,6 +37,7 @@ const STARTER_INCOME = SAMPLE_INCOME;
 
 const sampleState = (): BudgetState => ({
   envelopes: sampleEnvelopes,
+  archived: [],
   expenses: sampleExpenses,
   income: SAMPLE_INCOME,
   today: SAMPLE_TODAY,
@@ -78,7 +82,7 @@ async function loadInto(run: number, uid: string, theApi: BudgetApi, today: stri
     let data = await theApi.load(uid, month);
     // Only a brand-new account has neither envelopes nor income: someone who deleted every envelope on purpose
     // must not get the starter ones back.
-    if (data.envelopes.length === 0 && data.income === 0) {
+    if (data.envelopes.length === 0 && data.archived.length === 0 && data.income === 0) {
       await theApi.seed(uid, month, STARTER_ENVELOPES, STARTER_INCOME);
       data = await theApi.load(uid, month);
     }
@@ -125,7 +129,7 @@ export async function connect(newApi: BudgetApi, newUserId: string, now: Date = 
   userId = newUserId;
   const today = toIsoDate(now);
   const month = monthOf(today);
-  set({ envelopes: [], expenses: [], income: 0, today, month, source: "synced", loading: true, error: null });
+  set({ envelopes: [], archived: [], expenses: [], income: 0, today, month, source: "synced", loading: true, error: null });
   await loadInto(run, newUserId, newApi, today, month);
 }
 
@@ -149,9 +153,10 @@ export async function refresh(now: Date = new Date()): Promise<void> {
   await loadInto(run, userId, api, today, monthOf(today));
 }
 
-const sameBudget = (a: BudgetState, b: Pick<BudgetState, "envelopes" | "expenses" | "income">): boolean =>
+const sameBudget = (a: BudgetState, b: Pick<BudgetState, "envelopes" | "archived" | "expenses" | "income">): boolean =>
   a.income === b.income &&
   JSON.stringify(a.envelopes) === JSON.stringify(b.envelopes) &&
+  JSON.stringify(a.archived) === JSON.stringify(b.archived) &&
   JSON.stringify(a.expenses) === JSON.stringify(b.expenses);
 
 /**
@@ -228,7 +233,7 @@ async function saved(
 }
 
 export async function addEnvelope(values: EnvelopeValues): Promise<SaveResult> {
-  const envelope: Envelope = { id: envelopeIdFor(values.name, state.envelopes), ...values };
+  const envelope: Envelope = { id: envelopeIdFor(values.name, [...state.envelopes, ...state.archived]), ...values };
   if (state.source !== "synced") {
     set({ ...state, envelopes: [...state.envelopes, envelope] });
     return { ok: true };
@@ -269,6 +274,74 @@ export async function removeEnvelope(id: string): Promise<SaveResult> {
     return { ok: true };
   }
   return saved((a, uid) => a.deleteEnvelope(uid, id), change);
+}
+
+/** Step V4: change an expense. A different envelopeId moves it; a date outside this month takes it off this month's list. */
+export async function updateExpense(id: string, input: NewExpense): Promise<SaveResult> {
+  if (!state.expenses.some((e) => e.id === id)) return { ok: false, error: "This expense no longer exists" };
+  if (!state.envelopes.some((e) => e.id === input.envelopeId)) return { ok: false, error: "Pick an envelope" };
+  const change = (): BudgetState => {
+    const updated: Expense = { ...input, id };
+    const inMonth = monthOf(input.date) === state.month;
+    return {
+      ...state,
+      expenses: inMonth
+        ? state.expenses.map((e) => (e.id === id ? updated : e))
+        : state.expenses.filter((e) => e.id !== id),
+    };
+  };
+  if (state.source !== "synced") {
+    set(change());
+    return { ok: true };
+  }
+  return saved(async (a, uid) => {
+    await a.updateExpense(uid, id, input);
+  }, change);
+}
+
+export async function removeExpense(id: string): Promise<SaveResult> {
+  const change = (): BudgetState => ({ ...state, expenses: state.expenses.filter((e) => e.id !== id) });
+  if (state.source !== "synced") {
+    set(change());
+    return { ok: true };
+  }
+  return saved((a, uid) => a.deleteExpense(uid, id), change);
+}
+
+/** Step V4: hide an envelope but keep its expenses in the history. */
+export async function archiveEnvelope(id: string): Promise<SaveResult> {
+  const envelope = state.envelopes.find((e) => e.id === id);
+  if (!envelope) return { ok: false, error: "This envelope no longer exists" };
+  const change = (): BudgetState => ({
+    ...state,
+    envelopes: state.envelopes.filter((e) => e.id !== id),
+    archived: state.archived.some((e) => e.id === id) ? state.archived : [...state.archived, envelope],
+  });
+  if (state.source !== "synced") {
+    set(change());
+    return { ok: true };
+  }
+  return saved((a, uid) => a.archiveEnvelope(uid, id), change);
+}
+
+const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export const NAME_TAKEN_MESSAGE = "You already have an envelope with this name. Rename it first.";
+
+export async function restoreEnvelope(id: string): Promise<SaveResult> {
+  const envelope = state.archived.find((e) => e.id === id);
+  if (!envelope) return { ok: false, error: "This envelope is not archived" };
+  if (state.envelopes.some((e) => sameName(e.name, envelope.name))) return { ok: false, error: NAME_TAKEN_MESSAGE };
+  const change = (): BudgetState => ({
+    ...state,
+    archived: state.archived.filter((e) => e.id !== id),
+    envelopes: state.envelopes.some((e) => e.id === id) ? state.envelopes : [...state.envelopes, envelope],
+  });
+  if (state.source !== "synced") {
+    set(change());
+    return { ok: true };
+  }
+  return saved((a, uid) => a.restoreEnvelope(uid, id), change);
 }
 
 /** Income of the current month. */

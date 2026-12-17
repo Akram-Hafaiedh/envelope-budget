@@ -3,6 +3,10 @@ import { BudgetApi, HAS_EXPENSES_MESSAGE } from "./budgetApi";
 import {
   addEnvelope,
   addExpense,
+  archiveEnvelope,
+  restoreEnvelope,
+  updateExpense,
+  removeExpense,
   connect,
   QUIET_RELOAD_DELAY_MS,
   refreshQuietly,
@@ -21,7 +25,7 @@ const NOW = new Date(2026, 11, 13, 10, 0); // 13 December 2026, local time
 
 /** An in-memory stand-in for the database, so the store can be tested without Supabase. */
 function fakeApi(overrides: Partial<BudgetApi> = {}) {
-  const db = { envelopes: [] as Envelope[], expenses: [] as Expense[], income: 0 };
+  const db = { envelopes: [] as Envelope[], archived: [] as Envelope[], expenses: [] as Expense[], income: 0 };
   const calls: string[] = [];
   const live = { subscribers: [] as { userId: string; onChange: () => void; stopped: boolean }[] };
   let n = 0;
@@ -30,6 +34,7 @@ function fakeApi(overrides: Partial<BudgetApi> = {}) {
       calls.push(`load:${userId}:${month}`);
       return {
         envelopes: [...db.envelopes],
+        archived: [...db.archived],
         expenses: db.expenses.filter((e) => e.date.startsWith(month)),
         income: db.income,
       };
@@ -44,6 +49,28 @@ function fakeApi(overrides: Partial<BudgetApi> = {}) {
       const saved: Expense = { ...expense, id: `db-${++n}` };
       db.expenses.push(saved);
       return saved;
+    },
+    async updateExpense(userId, id, values) {
+      calls.push(`updateExpense:${userId}:${id}`);
+      const saved: Expense = { ...values, id };
+      db.expenses = db.expenses.map((e) => (e.id === id ? saved : e));
+      return saved;
+    },
+    async deleteExpense(userId, id) {
+      calls.push(`deleteExpense:${userId}:${id}`);
+      db.expenses = db.expenses.filter((e) => e.id !== id);
+    },
+    async archiveEnvelope(userId, id) {
+      calls.push(`archiveEnvelope:${userId}:${id}`);
+      const e = db.envelopes.find((x) => x.id === id);
+      if (e) db.archived.push(e);
+      db.envelopes = db.envelopes.filter((x) => x.id !== id);
+    },
+    async restoreEnvelope(userId, id) {
+      calls.push(`restoreEnvelope:${userId}:${id}`);
+      const e = db.archived.find((x) => x.id === id);
+      if (e) db.envelopes.push(e);
+      db.archived = db.archived.filter((x) => x.id !== id);
     },
     async insertEnvelope(userId, envelope) {
       calls.push(`insertEnvelope:${userId}:${envelope.id}`);
@@ -159,7 +186,7 @@ describe("connect", () => {
     const { api } = fakeApi({
       async load() {
         await gate.promise;
-        return { envelopes: [{ id: "a", name: "A", budgeted: 1 }], expenses: [], income: 0 };
+        return { envelopes: [{ id: "a", name: "A", budgeted: 1 }], archived: [], expenses: [], income: 0 };
       },
     });
     const pending = connect(api, "u1", NOW);
@@ -209,16 +236,16 @@ describe("connect", () => {
   });
 
   it("a slow answer for the previous person cannot overwrite the new person", async () => {
-    const slow = deferred<{ envelopes: Envelope[]; expenses: Expense[]; income: number }>();
+    const slow = deferred<{ envelopes: Envelope[]; archived: Envelope[]; expenses: Expense[]; income: number }>();
     const { api } = fakeApi({
       async load(userId) {
         if (userId === "alice") return slow.promise;
-        return { envelopes: [{ id: "b", name: "Bob's", budgeted: 1 }], expenses: [], income: 7 };
+        return { envelopes: [{ id: "b", name: "Bob's", budgeted: 1 }], archived: [], expenses: [], income: 7 };
       },
     });
     const first = connect(api, "alice", NOW);
     await connect(api, "bob", NOW);
-    slow.resolve({ envelopes: [{ id: "a", name: "Alice's", budgeted: 9 }], expenses: [], income: 9 });
+    slow.resolve({ envelopes: [{ id: "a", name: "Alice's", budgeted: 9 }], archived: [], expenses: [], income: 9 });
     await first;
     expect(getState().envelopes.map((e) => e.name)).toEqual(["Bob's"]);
     expect(getState().income).toBe(7);
@@ -547,7 +574,7 @@ describe("live updates", () => {
     f.api.load = realLoad;
     const saved = await addExpense({ envelopeId: "rent", amount: 5000, date: "2026-12-13", note: "new" });
     expect(saved.ok).toBe(true);
-    slow.resolve({ envelopes: [{ id: "rent", name: "Rent", budgeted: 450000 }], expenses: [], income: 1800000 }); // from before the save
+    slow.resolve({ envelopes: [{ id: "rent", name: "Rent", budgeted: 450000 }], archived: [], expenses: [], income: 1800000 }); // from before the save
     await later();
     await later();
     expect(getState().expenses.map((e) => e.note)).toEqual(["new"]); // the old answer was dropped, a new load found it
@@ -600,5 +627,95 @@ describe("live updates", () => {
     const before = getState();
     await refreshQuietly(NOW);
     expect(getState()).toBe(before);
+  });
+});
+
+describe("step V4: expenses and archive", () => {
+  async function signedIn() {
+    const f = fakeApi();
+    f.db.envelopes = [
+      { id: "food", name: "Food", budgeted: 100000 },
+      { id: "fun", name: "Fun", budgeted: 50000 },
+    ];
+    f.db.income = 500000;
+    f.db.expenses = [{ id: "x1", envelopeId: "food", amount: 10000, date: "2026-12-05", note: "lunch" }];
+    await connect(f.api, "u1", NOW);
+    return f;
+  }
+
+  it("moves and edits an expense, saved first", async () => {
+    const f = await signedIn();
+    const r = await updateExpense("x1", { envelopeId: "fun", amount: 12000, date: "2026-12-06" });
+    expect(r.ok).toBe(true);
+    expect(f.db.expenses[0]).toEqual({ id: "x1", envelopeId: "fun", amount: 12000, date: "2026-12-06" });
+    expect(getState().expenses).toEqual([{ id: "x1", envelopeId: "fun", amount: 12000, date: "2026-12-06" }]);
+  });
+
+  it("an expense moved to another month leaves this month's list", async () => {
+    await signedIn();
+    await updateExpense("x1", { envelopeId: "food", amount: 10000, date: "2026-11-30" });
+    expect(getState().expenses).toEqual([]);
+  });
+
+  it("a failed edit changes nothing", async () => {
+    const f = fakeApi({ updateExpense: async () => { throw new Error("offline"); } });
+    f.db.envelopes = [{ id: "food", name: "Food", budgeted: 1 }];
+    f.db.expenses = [{ id: "x1", envelopeId: "food", amount: 5, date: "2026-12-05" }];
+    f.db.income = 1;
+    await connect(f.api, "u1", NOW);
+    const r = await updateExpense("x1", { envelopeId: "food", amount: 9, date: "2026-12-05" });
+    expect(r).toEqual({ ok: false, error: "offline" });
+    expect(getState().expenses[0].amount).toBe(5);
+  });
+
+  it("refuses an unknown expense or envelope", async () => {
+    await signedIn();
+    expect((await updateExpense("nope", { envelopeId: "food", amount: 1, date: "2026-12-05" })).ok).toBe(false);
+    expect((await updateExpense("x1", { envelopeId: "nope", amount: 1, date: "2026-12-05" })).ok).toBe(false);
+  });
+
+  it("deletes an expense", async () => {
+    const f = await signedIn();
+    expect((await removeExpense("x1")).ok).toBe(true);
+    expect(f.db.expenses).toEqual([]);
+    expect(getState().expenses).toEqual([]);
+  });
+
+  it("archives an envelope, keeps its expenses, and restores it", async () => {
+    const f = await signedIn();
+    expect((await archiveEnvelope("food")).ok).toBe(true);
+    expect(getState().envelopes.map((e) => e.id)).toEqual(["fun"]);
+    expect(getState().archived.map((e) => e.id)).toEqual(["food"]);
+    expect(getState().expenses).toHaveLength(1);
+    expect(f.db.archived).toHaveLength(1);
+    expect((await restoreEnvelope("food")).ok).toBe(true);
+    expect(getState().envelopes.map((e) => e.id).sort()).toEqual(["food", "fun"]);
+    expect(getState().archived).toEqual([]);
+  });
+
+  it("will not restore over an active envelope with the same name", async () => {
+    await signedIn();
+    await archiveEnvelope("food");
+    await addEnvelope({ name: "food", budgeted: 1 });
+    const r = await restoreEnvelope("food");
+    expect(r.ok).toBe(false);
+    expect(getState().archived).toHaveLength(1);
+  });
+
+  it("a new envelope never reuses the id of an archived one", async () => {
+    await signedIn();
+    await archiveEnvelope("food");
+    await addEnvelope({ name: "Food", budgeted: 1 });
+    const ids = [...getState().envelopes, ...getState().archived].map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("works locally in sample mode", async () => {
+    const first = getState().expenses[0];
+    await removeExpense(first.id);
+    expect(getState().expenses.some((e) => e.id === first.id)).toBe(false);
+    const env = getState().envelopes[0];
+    await archiveEnvelope(env.id);
+    expect(getState().archived).toEqual([env]);
   });
 });

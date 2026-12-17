@@ -20,6 +20,7 @@ export type Database = {
           name: string;
           budgeted: number;
           created_at: string;
+          archived_at: string | null;
         };
         Insert: {
           id: string;
@@ -27,6 +28,7 @@ export type Database = {
           name: string;
           budgeted: number;
           created_at?: string;
+          archived_at?: string | null;
         };
         Update: {
           id?: string;
@@ -34,6 +36,7 @@ export type Database = {
           name?: string;
           budgeted?: number;
           created_at?: string;
+          archived_at?: string | null;
         };
         Relationships: [];
       };

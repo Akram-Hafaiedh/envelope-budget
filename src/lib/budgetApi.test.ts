@@ -304,3 +304,69 @@ describe("supabaseApi.subscribe", () => {
         expect(state.removed).toBe(1);
     });
 });
+
+describe("supabaseApi.load (archived envelopes)", () => {
+    it("splits archived envelopes from the active ones", async () => {
+        const { client } = fakeClient({
+            envelopes: () =>
+                ok([
+                    { id: "rent", user_id: "u1", name: "Rent", budgeted: 1, created_at: "x", archived_at: null },
+                    { id: "old", user_id: "u1", name: "Old", budgeted: 2, created_at: "x", archived_at: "2026-12-01T00:00:00Z" },
+                ]),
+            expenses: () => ok([]),
+            month_income: () => ok([]),
+        });
+        const loaded = await supabaseApi(client).load("u1", "2026-12");
+        expect(loaded.envelopes).toEqual([{ id: "rent", name: "Rent", budgeted: 1 }]);
+        expect(loaded.archived).toEqual([{ id: "old", name: "Old", budgeted: 2 }]);
+    });
+});
+
+describe("supabaseApi.updateExpense", () => {
+    it("changes this person's expense, including its envelope, and returns the saved row", async () => {
+        const { client, of } = fakeClient({
+            expenses: () => ok({ id: "e1", user_id: "u1", envelope_id: "fun", amount: 7000, date: "2026-12-12", note: null }),
+        });
+        const saved = await supabaseApi(client).updateExpense("u1", "e1", { envelopeId: "fun", amount: 7000, date: "2026-12-12" });
+        const calls = of("expenses")[0];
+        expect(calls.find((c) => c.method === "update")!.args).toEqual([
+            { envelope_id: "fun", amount: 7000, date: "2026-12-12", note: null },
+        ]);
+        expect(has(calls, "eq", "user_id", "u1")).toBe(true);
+        expect(has(calls, "eq", "id", "e1")).toBe(true);
+        expect(saved).toEqual({ id: "e1", envelopeId: "fun", amount: 7000, date: "2026-12-12" });
+    });
+
+    it("throws the database's message when refused", async () => {
+        const { client } = fakeClient({ expenses: () => ({ data: null, error: { message: "violates foreign key" } }) });
+        await expect(
+            supabaseApi(client).updateExpense("u1", "e1", { envelopeId: "nope", amount: 1, date: "2026-12-12" }),
+        ).rejects.toThrow("violates foreign key");
+    });
+});
+
+describe("supabaseApi.deleteExpense", () => {
+    it("deletes only this person's expense with this id", async () => {
+        const { client, of } = fakeClient({ expenses: () => ok(null) });
+        await supabaseApi(client).deleteExpense("u1", "e1");
+        const calls = of("expenses")[0];
+        expect(calls.some((c) => c.method === "delete")).toBe(true);
+        expect(has(calls, "eq", "user_id", "u1")).toBe(true);
+        expect(has(calls, "eq", "id", "e1")).toBe(true);
+    });
+});
+
+describe("supabaseApi.archiveEnvelope / restoreEnvelope", () => {
+    it("archive sets a date, restore clears it, both only for this person's envelope", async () => {
+        const a = fakeClient({ envelopes: () => ok(null) });
+        await supabaseApi(a.client).archiveEnvelope("u1", "fun");
+        const up = a.of("envelopes")[0].find((c) => c.method === "update")!;
+        expect(typeof (up.args[0] as any).archived_at).toBe("string");
+        expect(has(a.of("envelopes")[0], "eq", "user_id", "u1")).toBe(true);
+        expect(has(a.of("envelopes")[0], "eq", "id", "fun")).toBe(true);
+
+        const r = fakeClient({ envelopes: () => ok(null) });
+        await supabaseApi(r.client).restoreEnvelope("u1", "fun");
+        expect(r.of("envelopes")[0].find((c) => c.method === "update")!.args).toEqual([{ archived_at: null }]);
+    });
+});

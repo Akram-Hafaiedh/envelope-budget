@@ -28,6 +28,8 @@ Live updates need the tables in the Realtime publication: `schema.sql` does it f
 The profile (display name and light/dark choice, kept on the account) needs the `profiles` table: `schema.sql` creates it for a new
 project; on an existing one run `supabase/migrations/2026-12-16-profiles.sql` once in the SQL editor.
 
+Archiving an envelope (step V4) needs one more column: on an existing project run `supabase/migrations/2026-12-16-envelope-archive.sql` once.
+
 If you turned on "Confirm email" in Supabase (Authentication > Providers > Email), new accounts must click the link in
 their email before signing in.
 

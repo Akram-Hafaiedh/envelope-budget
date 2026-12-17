@@ -77,3 +77,6 @@ create policy "profiles_owner"
   on public.profiles for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- Archive (step V4): a set date hides the envelope from the lists and totals; its expenses stay.
+alter table public.envelopes add column if not exists archived_at timestamptz;

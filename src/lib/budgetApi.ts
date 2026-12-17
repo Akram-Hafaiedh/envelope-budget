@@ -11,7 +11,10 @@ import { envelopeFromRow, expenseFromRow } from "../core/rows";
 import type { Database } from "./supabase";
 
 export interface LoadedBudget {
+  /** Envelopes that are not archived, oldest first. */
   envelopes: Envelope[];
+  /** Archived envelopes (step V4). Hidden from the lists and the totals. */
+  archived: Envelope[];
   /** Only the expenses of the month that was asked for. */
   expenses: Expense[];
   /** Income of that month, or of the latest earlier month, or 0 when none was ever set. */
@@ -23,11 +26,17 @@ export interface BudgetApi {
   /** First sign-in only: create the starter envelopes and the month's income. Safe to run twice. */
   seed(userId: string, month: string, envelopes: readonly Envelope[], income: number): Promise<void>;
   insertExpense(userId: string, expense: NewExpense): Promise<Expense>;
+  /** Step V4. Changes an expense; a different envelopeId moves it. */
+  updateExpense(userId: string, id: string, values: NewExpense): Promise<Expense>;
+  deleteExpense(userId: string, id: string): Promise<void>;
   /** Step 4.3. `id` is chosen by the app. Fails when the person already has an envelope with this id. */
   insertEnvelope(userId: string, envelope: Envelope): Promise<Envelope>;
   updateEnvelope(userId: string, id: string, values: EnvelopeValues): Promise<Envelope>;
   /** Refuses (throws HAS_EXPENSES_MESSAGE) when the envelope has any expense, in any month. */
   deleteEnvelope(userId: string, id: string): Promise<void>;
+  /** Step V4. Hides the envelope; its expenses stay. */
+  archiveEnvelope(userId: string, id: string): Promise<void>;
+  restoreEnvelope(userId: string, id: string): Promise<void>;
   /** Sets the income of one month, replacing what was there. */
   setIncome(userId: string, month: string, income: number): Promise<void>;
   /**
@@ -67,8 +76,10 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
           .order("month", { ascending: false })
           .limit(1),
       ]);
+      const rows = check(envelopes) ?? [];
       return {
-        envelopes: (check(envelopes) ?? []).map(envelopeFromRow),
+        envelopes: rows.filter((r) => !r.archived_at).map(envelopeFromRow),
+        archived: rows.filter((r) => r.archived_at).map(envelopeFromRow),
         expenses: (check(expenses) ?? []).map(expenseFromRow),
         income: (check(income) ?? [])[0]?.income ?? 0,
       };
@@ -107,6 +118,26 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
       return expenseFromRow(check(result));
     },
 
+    async updateExpense(userId, id, values) {
+      const result = await client
+        .from("expenses")
+        .update({
+          envelope_id: values.envelopeId,
+          amount: values.amount,
+          date: values.date,
+          note: values.note ?? null,
+        })
+        .eq("user_id", userId)
+        .eq("id", id)
+        .select()
+        .single();
+      return expenseFromRow(check(result));
+    },
+
+    async deleteExpense(userId, id) {
+      check(await client.from("expenses").delete().eq("user_id", userId).eq("id", id));
+    },
+
     async insertEnvelope(userId, envelope) {
       const result = await client
         .from("envelopes")
@@ -137,6 +168,20 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
       if (used.error) throw new Error(used.error.message);
       if ((used.count ?? 0) > 0) throw new Error(HAS_EXPENSES_MESSAGE);
       check(await client.from("envelopes").delete().eq("user_id", userId).eq("id", id));
+    },
+
+    async archiveEnvelope(userId, id) {
+      check(
+        await client
+          .from("envelopes")
+          .update({ archived_at: new Date().toISOString() })
+          .eq("user_id", userId)
+          .eq("id", id),
+      );
+    },
+
+    async restoreEnvelope(userId, id) {
+      check(await client.from("envelopes").update({ archived_at: null }).eq("user_id", userId).eq("id", id));
     },
 
     async setIncome(userId, month, income) {
