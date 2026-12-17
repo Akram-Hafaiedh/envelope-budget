@@ -10,6 +10,8 @@ import { TopBar } from "../components/TopBar";
 import { findCurrency } from "../core/currency";
 import { initialOf, shownName, ThemePreference, validateDisplayName } from "../core/profile";
 import { signOut, useAuth } from "../hooks/useAuth";
+import { findLanguage, localizeError, MessageKey } from "../i18n";
+import { useLanguage, useT } from "../hooks/useT";
 import { useProfile } from "../hooks/useProfile";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { saveProfile } from "../lib/profileStore";
@@ -17,10 +19,10 @@ import { saveProfile } from "../lib/profileStore";
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
 const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object | undefined;
 
-const CHOICES: { value: ThemePreference; label: string; icon: UiIconName }[] = [
-    { value: "system", label: "System", icon: "monitor" },
-    { value: "light", label: "Light", icon: "sun" },
-    { value: "dark", label: "Dark", icon: "moon" },
+const CHOICES: { value: ThemePreference; label: "profile.system" | "profile.light" | "profile.dark"; icon: UiIconName }[] = [
+    { value: "system", label: "profile.system", icon: "monitor" },
+    { value: "light", label: "profile.light", icon: "sun" },
+    { value: "dark", label: "profile.dark", icon: "moon" },
 ];
 
 export default function ProfileScreen() {
@@ -28,6 +30,8 @@ export default function ProfileScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { session } = useAuth();
+    const { t, lang } = useT();
+    const language = useLanguage();
     const profile = useProfile();
     const email = session?.user.email ?? "";
 
@@ -46,7 +50,7 @@ export default function ProfileScreen() {
         if (theme === profile.theme) return;
         setThemeError(null);
         const result = await saveProfile({ theme });
-        if (!result.ok) setThemeError(`Could not save: ${result.error}`);
+        if (!result.ok) setThemeError(t("common.couldNotSave", { error: localizeError(result.error, lang) }));
     }
 
     async function save() {
@@ -61,7 +65,7 @@ export default function ProfileScreen() {
         const result = await saveProfile({ displayName: checked.name });
         setBusy(false);
         if (!result.ok) {
-            setError(`Could not save: ${result.error}`);
+            setError(t("common.couldNotSave", { error: localizeError(result.error, lang) }));
             return;
         }
         back();
@@ -72,7 +76,7 @@ export default function ProfileScreen() {
         router.replace("/envelopes");
     }
 
-    const display = shownName(profile.displayName, email);
+    const display = shownName(profile.displayName, email, lang);
 
     return (
         <View style={[styles.screen, { backgroundColor: c.bg }]}>
@@ -82,16 +86,16 @@ export default function ProfileScreen() {
                 keyboardShouldPersistTaps="handled"
                 automaticallyAdjustKeyboardInsets
             >
-                <TopBar icon="back" onPress={back} title="Profile" />
+                <TopBar icon="back" onPress={back} title={t("profile.title")} />
 
                 {!session ? (
                     <View style={[styles.signedOut, { backgroundColor: c.card, borderColor: c.track }]}>
-                        <Text style={[styles.signedOutTitle, { color: c.text }]}>You are not signed in</Text>
+                        <Text style={[styles.signedOutTitle, { color: c.text }]}>{t("profile.notSignedIn")}</Text>
                         <Text style={[styles.hint, { color: c.muted }]}>
-                            Sign in to keep your name and your light or dark choice on your account, on every device.
+                            {t("profile.notSignedInBody")}
                         </Text>
                         <Link href="/login" style={[styles.link, { color: c.accent }]} accessibilityRole="button">
-                            Sign in
+                            {t("common.signIn")}
                         </Link>
                     </View>
                 ) : (
@@ -104,12 +108,12 @@ export default function ProfileScreen() {
                                 <Text style={[styles.whoName, { color: c.text }]} numberOfLines={1}>
                                     {display}
                                 </Text>
-                                <Text style={[styles.hint, { color: c.muted }]}>Signed in</Text>
+                                <Text style={[styles.hint, { color: c.muted }]}>{t("profile.signedIn")}</Text>
                             </View>
                         </View>
 
                         <View style={styles.group}>
-                            <Text style={[styles.label, { color: c.muted }]}>Display name</Text>
+                            <Text style={[styles.label, { color: c.muted }]}>{t("profile.displayName")}</Text>
                             <View
                                 style={[
                                     styles.box,
@@ -119,23 +123,23 @@ export default function ProfileScreen() {
                                 <TextInput
                                     style={[styles.input, { color: c.text }, noOutline]}
                                     value={name}
-                                    onChangeText={(t) => {
-                                        setName(t);
+                                    onChangeText={(text) => {
+                                        setName(text);
                                         setError(null);
                                     }}
                                     onFocus={() => setFocused(true)}
                                     onBlur={() => setFocused(false)}
-                                    placeholder="What should we call you?"
+                                    placeholder={t("profile.namePlaceholder")}
                                     placeholderTextColor={c.muted}
                                     selectionColor={c.accent}
-                                    accessibilityLabel="Display name"
+                                    accessibilityLabel={t("profile.displayName")}
                                 />
                             </View>
                             {error ? <Text style={[styles.error, { color: c.over }]}>{error}</Text> : null}
                         </View>
 
                         <View style={styles.group}>
-                            <Text style={[styles.label, { color: c.muted }]}>Appearance</Text>
+                            <Text style={[styles.label, { color: c.muted }]}>{t("profile.appearance")}</Text>
                             <View style={[styles.segment, { backgroundColor: c.card, borderColor: c.track }]}>
                                 {CHOICES.map((choice) => {
                                     const active = profile.theme === choice.value;
@@ -153,7 +157,7 @@ export default function ProfileScreen() {
                                             ]}
                                             accessibilityRole="button"
                                             accessibilityState={{ selected: active }}
-                                            accessibilityLabel={choice.label}
+                                            accessibilityLabel={t(choice.label)}
                                         >
                                             <Icon name={choice.icon} color={active ? c.accent : c.text} size={22} strokeWidth={1.9} />
                                             <Text
@@ -162,7 +166,7 @@ export default function ProfileScreen() {
                                                     { color: active ? c.accent : c.text, fontFamily: active ? fonts.extrabold : fonts.bold },
                                                 ]}
                                             >
-                                                {choice.label}
+                                                {t(choice.label)}
                                             </Text>
                                         </PressableScale>
                                     );
@@ -171,16 +175,16 @@ export default function ProfileScreen() {
                             <View style={styles.noteRow}>
                                 <View style={[styles.dot, { backgroundColor: themeError ? c.over : c.accent }]} />
                                 <Text style={[styles.hint, { color: themeError ? c.over : c.muted, flex: 1 }]}>
-                                    {themeError ?? "Saved to your account, so every device looks the same."}
+                                    {themeError ?? t("profile.themeSaved")}
                                 </Text>
                             </View>
                         </View>
 
                         <View style={styles.group}>
-                            <Text style={[styles.label, { color: c.muted }]}>Account</Text>
+                            <Text style={[styles.label, { color: c.muted }]}>{t("profile.account")}</Text>
                             <View style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}>
                                 <View style={styles.row}>
-                                    <Text style={[styles.rowLabel, { color: c.text }]}>Email</Text>
+                                    <Text style={[styles.rowLabel, { color: c.text }]}>{t("profile.email")}</Text>
                                     <Text style={[styles.rowValue, { color: c.muted }]} numberOfLines={1}>
                                         {email}
                                     </Text>
@@ -189,11 +193,11 @@ export default function ProfileScreen() {
                                     onPress={() => router.push("/change-password")}
                                     style={[styles.row, styles.rowBorder, { borderTopColor: c.track }]}
                                     accessibilityRole="button"
-                                    accessibilityLabel="Change password"
+                                    accessibilityLabel={t("profile.changePassword")}
                                 >
-                                    <Text style={[styles.rowLabel, { color: c.text }]}>Password</Text>
+                                    <Text style={[styles.rowLabel, { color: c.text }]}>{t("profile.password")}</Text>
                                     <View style={styles.change}>
-                                        <Text style={[styles.rowValue, { color: c.accent, fontFamily: fonts.bold }]}>Change</Text>
+                                        <Text style={[styles.rowValue, { color: c.accent, fontFamily: fonts.bold }]}>{t("profile.change")}</Text>
                                         <Icon name="chevron" color={c.accent} size={16} strokeWidth={2.4} />
                                     </View>
                                 </PressableScale>
@@ -201,12 +205,26 @@ export default function ProfileScreen() {
                                     onPress={() => router.push("/currency")}
                                     style={[styles.row, styles.rowBorder, { borderTopColor: c.track }]}
                                     accessibilityRole="button"
-                                    accessibilityLabel="Change currency"
+                                    accessibilityLabel={t("profile.changeCurrency")}
                                 >
-                                    <Text style={[styles.rowLabel, { color: c.text }]}>Currency</Text>
+                                    <Text style={[styles.rowLabel, { color: c.text }]}>{t("profile.currency")}</Text>
                                     <View style={styles.change}>
                                         <Text style={[styles.rowValue, { color: c.muted }]}>
-                                            {findCurrency(profile.currency)?.name ?? profile.currency} ({profile.currency})
+                                            {findCurrency(profile.currency) ? t(`cur.${profile.currency}` as MessageKey) : profile.currency} ({profile.currency})
+                                        </Text>
+                                        <Icon name="chevron" color={c.muted} size={16} strokeWidth={2.4} />
+                                    </View>
+                                </PressableScale>
+                                <PressableScale
+                                    onPress={() => router.push("/language")}
+                                    style={[styles.row, styles.rowBorder, { borderTopColor: c.track }]}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={t("profile.changeLanguage")}
+                                >
+                                    <Text style={[styles.rowLabel, { color: c.text }]}>{t("profile.language")}</Text>
+                                    <View style={styles.change}>
+                                        <Text style={[styles.rowValue, { color: c.muted }]}>
+                                            {language.preference === "system" ? t("language.system") : findLanguage(language.preference).name}
                                         </Text>
                                         <Icon name="chevron" color={c.muted} size={16} strokeWidth={2.4} />
                                     </View>
@@ -215,9 +233,9 @@ export default function ProfileScreen() {
                         </View>
 
                         <View style={styles.footer}>
-                            <PrimaryButton label="Save profile" onPress={save} busy={busy} />
+                            <PrimaryButton label={t("profile.save")} onPress={save} busy={busy} />
                             <PressableScale onPress={leave} style={styles.signOut} accessibilityRole="button">
-                                <Text style={[styles.signOutText, { color: c.over }]}>Sign out</Text>
+                                <Text style={[styles.signOutText, { color: c.over }]}>{t("profile.signOut")}</Text>
                             </PressableScale>
                         </View>
                     </>

@@ -48,3 +48,5 @@ npx jest
 - `supabase/`   database schema and migrations
 
 The currency choice (step V6) needs `supabase/migrations/2026-12-17-profile-currency.sql` run once on an existing project.
+
+The language choice (step V7) is stored on the phone, not the account, so it needs no migration. English and French are offered; "Phone language" follows the phone and falls back to English.

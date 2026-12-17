@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { fonts, useTheme } from "../hooks/useTheme";
+import { useT } from "../hooks/useT";
 import { Icon } from "./Icon";
 import { PressableScale } from "./PressableScale";
 
@@ -18,13 +19,14 @@ export function TopBar({
     right?: ReactNode;
 }) {
     const c = useTheme();
+    const { t } = useT();
     return (
         <View style={styles.row}>
             <PressableScale
                 onPress={onPress}
                 style={[styles.button, { backgroundColor: c.card, borderColor: c.track }]}
                 accessibilityRole="button"
-                accessibilityLabel={icon === "close" ? "Close" : "Back"}
+                accessibilityLabel={icon === "close" ? t("common.close") : t("common.back")}
             >
                 <Icon name={icon} color={c.text} size={20} strokeWidth={2.2} />
             </PressableScale>

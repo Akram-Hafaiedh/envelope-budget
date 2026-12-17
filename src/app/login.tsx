@@ -1,4 +1,4 @@
-import { Redirect, Stack, useRouter } from "expo-router";
+import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,6 +10,9 @@ import { AuthFormErrors, AuthMode, friendlyAuthError, isValidEmail, validateAuth
 import { MIN_PASSWORD_LENGTH } from "../core/passwordForm";
 import { sendPasswordReset, signIn, signUp, useAuth } from "../hooks/useAuth";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
+import { useT } from "../hooks/useT";
+import { LANGUAGES } from "../i18n";
+import { setLanguagePreference } from "../lib/languageStore";
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
 const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object | undefined;
@@ -18,12 +21,15 @@ export default function LoginScreen() {
     const c = useTheme();
     const router = useRouter();
     const insets = useSafeAreaInsets();
+    const { t, lang } = useT();
     const { isConfigured, loading: authLoading, session } = useAuth();
+    const { mode: modeParam } = useLocalSearchParams<{ mode?: string }>();
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
-    const [mode, setMode] = useState<AuthMode>("signin");
+    // ?mode=signup opens straight on the create-account form (used by the welcome screen).
+    const [mode, setMode] = useState<AuthMode>(modeParam === "signup" ? "signup" : "signin");
     const [focus, setFocus] = useState<"email" | "password" | null>(null);
     const [fieldErrors, setFieldErrors] = useState<AuthFormErrors>({});
     const [busy, setBusy] = useState(false);
@@ -70,7 +76,7 @@ export default function LoginScreen() {
             return;
         }
         if (result.needsConfirmation) {
-            setInfo("Check your email to confirm the account, then sign in.");
+            setInfo(t("login.checkEmail"));
             setMode("signin");
             return;
         }
@@ -82,14 +88,14 @@ export default function LoginScreen() {
         setError(null);
         setInfo(null);
         if (!isValidEmail(email)) {
-            setFieldErrors({ email: "Enter your email above, then tap Forgot password" });
+            setFieldErrors({ email: t("login.enterEmailFirst") });
             return;
         }
         setBusy(true);
         const result = await sendPasswordReset(email.trim());
         setBusy(false);
         if (result.error) setError(friendlyAuthError(result.error));
-        else setInfo(`If ${email.trim()} has an account, a reset link is on its way.`);
+        else setInfo(t("login.resetSent", { email: email.trim() }));
     }
 
     const box = (field: "email" | "password", bad: boolean) => [
@@ -121,19 +127,19 @@ export default function LoginScreen() {
                     <View style={styles.logo}>
                         <Icon name="envelope" color="#FFFFFF" size={26} strokeWidth={1.8} />
                     </View>
-                    <Text style={styles.heading}>{isSignIn ? "Welcome back" : "Create your account"}</Text>
+                    <Text style={styles.heading}>{isSignIn ? t("login.welcome") : t("login.createTitle")}</Text>
                     <Text style={styles.sub}>
-                        {isSignIn ? "Sign in to see what is left in your envelopes." : "Your budget syncs across your devices."}
+                        {isSignIn ? t("login.subSignIn") : t("login.subSignUp")}
                     </Text>
                 </View>
 
                 {!isConfigured ? (
                     <View style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}>
-                        <Text style={[styles.cardTitle, { color: c.text }]}>Sync is not set up yet</Text>
+                        <Text style={[styles.cardTitle, { color: c.text }]}>{t("login.notSetUp")}</Text>
                         <Text style={[styles.help, { color: c.muted }]}>
-                            Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY, then restart Expo.
+                            {t("login.notSetUpBody")}
                         </Text>
-                        <PrimaryButton label="Continue with sample data" onPress={() => router.replace("/envelopes")} />
+                        <PrimaryButton label={t("login.sample")} onPress={() => router.replace("/envelopes")} />
                     </View>
                 ) : (
                     <>
@@ -152,13 +158,13 @@ export default function LoginScreen() {
                             ) : null}
 
                             <View style={styles.group}>
-                                <Text style={[styles.label, { color: c.muted }]}>Email</Text>
+                                <Text style={[styles.label, { color: c.muted }]}>{t("login.email")}</Text>
                                 <View style={box("email", !!fieldErrors.email)}>
                                     <TextInput
                                         style={[styles.input, { color: c.text }, noOutline]}
                                         value={email}
-                                        onChangeText={(t) => {
-                                            setEmail(t);
+                                        onChangeText={(text) => {
+                                            setEmail(text);
                                             setFieldErrors((f) => ({ ...f, email: undefined }));
                                         }}
                                         onFocus={() => setFocus("email")}
@@ -167,11 +173,11 @@ export default function LoginScreen() {
                                         autoCorrect={false}
                                         autoComplete="email"
                                         keyboardType="email-address"
-                                        placeholder="you@example.com"
+                                        placeholder={t("login.emailPlaceholder")}
                                         placeholderTextColor={c.muted}
                                         selectionColor={c.accent}
                                         editable={!busy}
-                                        accessibilityLabel="Email"
+                                        accessibilityLabel={t("login.email")}
                                     />
                                 </View>
                                 {fieldErrors.email ? <Text style={[styles.fieldError, { color: c.over }]}>{fieldErrors.email}</Text> : null}
@@ -179,10 +185,10 @@ export default function LoginScreen() {
 
                             <View style={styles.group}>
                                 <View style={styles.labelRow}>
-                                    <Text style={[styles.label, { color: c.muted }]}>Password</Text>
+                                    <Text style={[styles.label, { color: c.muted }]}>{t("login.password")}</Text>
                                     {isSignIn ? (
                                         <Pressable onPress={forgot} disabled={busy} accessibilityRole="button">
-                                            <Text style={[styles.link, { color: c.accent }]}>Forgot password?</Text>
+                                            <Text style={[styles.link, { color: c.accent }]}>{t("login.forgot")}</Text>
                                         </Pressable>
                                     ) : null}
                                 </View>
@@ -190,8 +196,8 @@ export default function LoginScreen() {
                                     <TextInput
                                         style={[styles.input, { color: c.text }, noOutline]}
                                         value={password}
-                                        onChangeText={(t) => {
-                                            setPassword(t);
+                                        onChangeText={(text) => {
+                                            setPassword(text);
                                             setFieldErrors((f) => ({ ...f, password: undefined }));
                                         }}
                                         onFocus={() => setFocus("password")}
@@ -205,13 +211,13 @@ export default function LoginScreen() {
                                         selectionColor={c.accent}
                                         editable={!busy}
                                         onSubmitEditing={submit}
-                                        accessibilityLabel="Password"
+                                        accessibilityLabel={t("login.password")}
                                     />
                                     <Pressable
                                         onPress={() => setShowPassword((v) => !v)}
                                         hitSlop={10}
                                         accessibilityRole="button"
-                                        accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                                        accessibilityLabel={showPassword ? t("login.hidePassword") : t("login.showPassword")}
                                     >
                                         <Icon name={showPassword ? "eyeOff" : "eye"} color={c.muted} size={22} strokeWidth={1.9} />
                                     </Pressable>
@@ -223,21 +229,37 @@ export default function LoginScreen() {
                                 ) : null}
                             </View>
 
-                            <PrimaryButton label={isSignIn ? "Sign in" : "Create account"} onPress={submit} busy={busy || authLoading} />
+                            <PrimaryButton label={isSignIn ? t("login.signIn") : t("login.createAccount")} onPress={submit} busy={busy || authLoading} />
                         </View>
 
                         <View style={styles.switchRow}>
-                            <Text style={[styles.switchText, { color: c.muted }]}>{isSignIn ? "New here?" : "Already have an account?"}</Text>
+                            <Text style={[styles.switchText, { color: c.muted }]}>{isSignIn ? t("login.newHere") : t("login.haveAccount")}</Text>
                             <Pressable onPress={switchMode} disabled={busy} accessibilityRole="button">
-                                <Text style={[styles.switchLink, { color: c.accent }]}>{isSignIn ? "Create an account" : "Sign in"}</Text>
+                                <Text style={[styles.switchLink, { color: c.accent }]}>{isSignIn ? t("login.createLink") : t("login.signIn")}</Text>
                             </Pressable>
                         </View>
 
                         <Pressable onPress={() => router.replace("/envelopes")} disabled={busy} accessibilityRole="button">
-                            <Text style={[styles.skip, { color: c.muted }]}>Continue with sample data</Text>
+                            <Text style={[styles.skip, { color: c.muted }]}>{t("login.sample")}</Text>
                         </Pressable>
                     </>
                 )}
+
+                <View style={styles.langRow}>
+                    {LANGUAGES.map((l) => (
+                        <Pressable
+                            key={l.code}
+                            onPress={() => void setLanguagePreference(l.code)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: l.code === lang }}
+                            accessibilityLabel={l.name}
+                        >
+                            <Text style={[styles.langText, { color: l.code === lang ? c.accent : c.muted, fontFamily: l.code === lang ? fonts.extrabold : fonts.bold }]}>
+                                {l.name}
+                            </Text>
+                        </Pressable>
+                    ))}
+                </View>
             </ScrollView>
         </KeyboardAvoidingView>
     );
@@ -269,5 +291,7 @@ const styles = StyleSheet.create({
     switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
     switchText: { fontSize: 14, fontFamily: fonts.semibold },
     switchLink: { fontSize: 14, fontFamily: fonts.extrabold },
+    langRow: { flexDirection: "row", justifyContent: "center", gap: 20 },
+    langText: { fontSize: 13 },
     skip: { textAlign: "center", fontSize: 13, fontFamily: fonts.bold },
 });

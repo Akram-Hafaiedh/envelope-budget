@@ -1,6 +1,7 @@
 // Validation for the add-expense form (Phase 3). Pure TypeScript: no React, no Expo.
 
 import { Envelope, Expense, isValidIsoDate } from "./envelopes";
+import { tr } from "../i18n";
 import { exampleAmounts } from "./currency";
 import { toMillimes } from "./money";
 
@@ -28,17 +29,17 @@ export function validateExpenseForm(
     let amount = 0;
     try {
         amount = toMillimes(input.amount);
-        if (amount <= 0) errors.amount = "Amount must be more than zero";
+        if (amount <= 0) errors.amount = tr("form.amountPositive");
     } catch {
-        errors.amount = `Enter an amount like ${exampleAmounts().split(" or ")[1]}`;
+        errors.amount = tr("form.amountExample", { example: exampleAmounts().split(" or ")[1] ?? "" });
     }
 
     if (!input.envelopeId || !envelopes.some((e) => e.id === input.envelopeId)) {
-        errors.envelope = "Pick an envelope";
+        errors.envelope = tr("form.pickEnvelope");
     }
 
     if (!isValidIsoDate(input.date.trim())) {
-        errors.date = "Use the format YYYY-MM-DD";
+        errors.date = tr("form.dateFormat");
     }
 
     if (Object.keys(errors).length > 0) return { ok: false, errors };

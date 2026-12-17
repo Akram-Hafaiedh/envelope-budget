@@ -1,5 +1,6 @@
 // What the person chooses to keep on their account (step V3). Pure TypeScript: no React, no Expo.
 
+import { activeLang, Lang, tr, trIn } from "../i18n";
 import { DEFAULT_CURRENCY } from "./currency";
 
 export const THEME_PREFERENCES = ["system", "light", "dark"] as const;
@@ -28,16 +29,16 @@ export type DisplayNameResult = { ok: true; name: string } | { ok: false; error:
 export function validateDisplayName(text: string): DisplayNameResult {
     const name = text.trim().replace(/\s+/g, " ");
     if (name.length > MAX_DISPLAY_NAME_LENGTH) {
-        return { ok: false, error: `Use at most ${MAX_DISPLAY_NAME_LENGTH} characters` };
+        return { ok: false, error: tr("form.nameTooLong", { max: MAX_DISPLAY_NAME_LENGTH }) };
     }
     return { ok: true, name };
 }
 
 /** The name to show: the display name, otherwise the part of the email before the @, otherwise "You". */
-export function shownName(displayName: string, email: string | null | undefined): string {
+export function shownName(displayName: string, email: string | null | undefined, lang: Lang = activeLang()): string {
     if (displayName.trim()) return displayName.trim();
     const local = email?.split("@")[0]?.trim();
-    return local ? local : "You";
+    return local ? local : trIn(lang, "profile.you");
 }
 
 /** The letter in the round avatar. */

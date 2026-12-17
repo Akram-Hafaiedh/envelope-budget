@@ -1,5 +1,6 @@
 // Rules and friendlier messages for the sign-in / create-account form. Pure TypeScript: no React, no Expo.
 
+import { tr } from "../i18n";
 import { MIN_PASSWORD_LENGTH } from "./passwordForm";
 
 export type AuthMode = "signin" | "signup";
@@ -12,11 +13,11 @@ export function isValidEmail(email: string): boolean {
 
 export function validateAuthForm(email: string, password: string, mode: AuthMode): AuthFormErrors {
     const errors: AuthFormErrors = {};
-    if (!email.trim()) errors.email = "Enter your email";
-    else if (!isValidEmail(email)) errors.email = "That email does not look right. Use the format name@example.com";
-    if (!password) errors.password = "Enter your password";
+    if (!email.trim()) errors.email = tr("auth.enterEmail");
+    else if (!isValidEmail(email)) errors.email = tr("auth.emailInvalid");
+    if (!password) errors.password = tr("auth.enterPassword");
     else if (mode === "signup" && password.length < MIN_PASSWORD_LENGTH) {
-        errors.password = `Use at least ${MIN_PASSWORD_LENGTH} characters`;
+        errors.password = tr("pw.atLeast", { min: MIN_PASSWORD_LENGTH });
     }
     return errors;
 }
@@ -24,15 +25,15 @@ export function validateAuthForm(email: string, password: string, mode: AuthMode
 /** Turns the messages Supabase sends into short sentences that say what to do. Unknown messages pass through. */
 export function friendlyAuthError(message: string): string {
     const m = message.toLowerCase();
-    if (m.includes("invalid login credentials")) return "Email or password is incorrect. Check them and try again.";
-    if (m.includes("email not confirmed")) return "Confirm your email first. Check your inbox for the link we sent.";
+    if (m.includes("invalid login credentials")) return tr("auth.errInvalid");
+    if (m.includes("email not confirmed")) return tr("auth.errUnconfirmed");
     if (m.includes("already registered") || m.includes("already been registered")) {
-        return "That email is already registered. Try signing in instead.";
+        return tr("auth.errRegistered");
     }
-    if (m.includes("rate limit") || m.includes("too many")) return "Too many attempts. Wait a few minutes and try again.";
+    if (m.includes("rate limit") || m.includes("too many")) return tr("auth.errRate");
     if (m.includes("password") && (m.includes("at least") || m.includes("weak") || m.includes("short"))) {
-        return "That password is too weak. Use a longer one with letters and numbers.";
+        return tr("auth.errWeak");
     }
-    if (m.includes("failed to fetch") || m.includes("network")) return "Could not reach the server. Check your connection.";
+    if (m.includes("failed to fetch") || m.includes("network")) return tr("auth.errNetwork");
     return message;
 }

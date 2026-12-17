@@ -52,3 +52,8 @@ export function currencyCode(): string {
 export function exampleAmounts(): string {
     return active.decimals === 3 ? "450 or 12.500" : "450 or 12.50";
 }
+
+/** "1800 or 1800.500", "1800 or 1800.50": bigger examples for the income field. */
+export function incomeExampleAmounts(): string {
+    return active.decimals === 3 ? "1800 or 1800.500" : "1800 or 1800.50";
+}

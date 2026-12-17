@@ -10,12 +10,15 @@ import { envelopeLook } from "../core/envelopeLook";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { useMoney } from "../hooks/useMoney";
+import { useT } from "../hooks/useT";
+import { localizeError } from "../i18n";
 import { restoreEnvelope } from "../lib/budgetStore";
 
 /** Envelopes that were archived. Restoring one puts it back on the home list. */
 export default function ArchivedScreen() {
     const c = useTheme();
     const money = useMoney();
+    const { t } = useT();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { archived } = useBudget();
@@ -33,19 +36,19 @@ export default function ArchivedScreen() {
         setError(null);
         const done = await restoreEnvelope(id);
         setBusyId(null);
-        if (!done.ok) setError(done.error);
+        if (!done.ok) setError(localizeError(done.error));
     }
 
     return (
         <View style={[styles.screen, { backgroundColor: c.bg }]}>
             <Stack.Screen options={{ headerShown: false }} />
             <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 24 }]}>
-                <TopBar icon="back" onPress={close} title="Archived envelopes" />
+                <TopBar icon="back" onPress={close} title={t("archived.title")} />
                 {archived.length === 0 ? (
                     <View style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}>
-                        <Text style={[styles.name, { color: c.text }]}>Nothing archived</Text>
+                        <Text style={[styles.name, { color: c.text }]}>{t("archived.none")}</Text>
                         <Text style={[styles.hint, { color: c.muted }]}>
-                            Archive an envelope from its edit screen to hide it without losing its expenses.
+                            {t("archived.noneBody")}
                         </Text>
                     </View>
                 ) : (
@@ -62,7 +65,7 @@ export default function ArchivedScreen() {
                                         <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
                                             {e.name}
                                         </Text>
-                                        <Text style={[styles.hint, { color: c.muted }]}>{money.plain(e.budgeted)} {money.code} each month</Text>
+                                        <Text style={[styles.hint, { color: c.muted }]}>{t("archived.eachMonth", { amount: money.plain(e.budgeted), code: money.code })}</Text>
                                     </View>
                                     <PressableScale
                                         haptic
@@ -70,9 +73,9 @@ export default function ArchivedScreen() {
                                         disabled={busyId !== null}
                                         style={[styles.restore, { borderColor: c.accent, opacity: busyId === e.id ? 0.5 : 1 }]}
                                         accessibilityRole="button"
-                                        accessibilityLabel={`Restore ${e.name}`}
+                                        accessibilityLabel={t("archived.restoreA11y", { name: e.name })}
                                     >
-                                        <Text style={[styles.restoreText, { color: c.accent }]}>Restore</Text>
+                                        <Text style={[styles.restoreText, { color: c.accent }]}>{t("archived.restore")}</Text>
                                     </PressableScale>
                                 </View>
                             );

@@ -13,6 +13,8 @@ import { toMillimes } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { useMoney } from "../hooks/useMoney";
+import { useT } from "../hooks/useT";
+import { localizeError } from "../i18n";
 import type { SaveResult } from "../lib/budgetStore";
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
@@ -45,6 +47,7 @@ type Props = {
 export function ExpenseForm({ title, initial, original, submitLabel, showAmountInButton, onSubmit, onDelete }: Props) {
     const c = useTheme();
     const money = useMoney();
+    const { t } = useT();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { envelopes, expenses, today, month } = useBudget();
@@ -141,7 +144,7 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                         onPress={close}
                         style={[styles.closeButton, { backgroundColor: c.card, borderColor: c.track }]}
                         accessibilityRole="button"
-                        accessibilityLabel="Close"
+                        accessibilityLabel={t("common.close")}
                     >
                         <Icon name="close" color={c.text} size={20} strokeWidth={2.2} />
                     </PressableScale>
@@ -150,13 +153,13 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                 </View>
 
                 <View style={styles.amountBlock}>
-                    <Text style={[styles.label, { color: c.muted }]}>Amount</Text>
+                    <Text style={[styles.label, { color: c.muted }]}>{t("exp.amount")}</Text>
                     <View style={styles.amountRow}>
                         <TextInput
                             style={[styles.amountInput, { color: c.text }, noOutline]}
                             value={amount}
-                            onChangeText={(t) => {
-                                setAmount(t);
+                            onChangeText={(text) => {
+                                setAmount(text);
                                 setErrors((e) => ({ ...e, amount: undefined }));
                             }}
                             placeholder={money.plain(0)}
@@ -164,7 +167,7 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                             keyboardType="decimal-pad"
                             selectionColor={c.accent}
                             autoFocus={!original}
-                            accessibilityLabel={`Amount in ${money.code}`}
+                            accessibilityLabel={t("exp.amountA11y", { code: money.code })}
                         />
                         <Text style={[styles.unit, { color: c.muted }]}>{money.code}</Text>
                     </View>
@@ -180,18 +183,18 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                             <Text style={[styles.afterText, { color: after !== null && after < 0 ? c.over : c.accent }]}>
                                 {after === null
                                     ? selected.remaining < 0
-                                        ? `${selected.name} is already ${money.plain(-selected.remaining)} over`
-                                        : `${money.plain(selected.remaining)} left in ${selected.name}`
+                                        ? t("exp.alreadyOver", { name: selected.name, amount: money.plain(-selected.remaining) })
+                                        : t("exp.leftIn", { amount: money.plain(selected.remaining), name: selected.name })
                                     : after < 0
-                                      ? `${selected.name} will be ${money.plain(-after)} over`
-                                      : `${money.plain(after)} left in ${selected.name} after this`}
+                                      ? t("exp.willBeOver", { name: selected.name, amount: money.plain(-after) })
+                                      : t("exp.leftAfter", { amount: money.plain(after), name: selected.name })}
                             </Text>
                         </View>
                     ) : null}
                 </View>
 
                 <View style={styles.group}>
-                    <Text style={[styles.label, { color: c.muted }]}>Envelope</Text>
+                    <Text style={[styles.label, { color: c.muted }]}>{t("exp.envelope")}</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tiles} keyboardShouldPersistTaps="handled">
                         {envelopes.map((e) => {
                             const look = envelopeLook(e.name);
@@ -225,22 +228,22 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                         })}
                     </ScrollView>
                     {movedFrom ? (
-                        <Text style={[styles.moveHint, { color: c.muted }]}>Moves this expense from {movedFrom.name}</Text>
+                        <Text style={[styles.moveHint, { color: c.muted }]}>{t("exp.movesFrom", { name: movedFrom.name })}</Text>
                     ) : null}
                     {errors.envelope ? <Text style={[styles.error, { color: c.over }]}>{errors.envelope}</Text> : null}
                 </View>
 
                 <View style={styles.group}>
-                    <Text style={[styles.label, { color: c.muted }]}>Note</Text>
+                    <Text style={[styles.label, { color: c.muted }]}>{t("exp.note")}</Text>
                     <View style={[styles.noteField, { backgroundColor: c.card, borderColor: c.track }]}>
                         <Icon name="pencil" color={c.muted} size={18} strokeWidth={2} />
                         <TextInput
                             style={[styles.noteInput, { color: c.text }, noOutline]}
                             value={note}
                             onChangeText={setNote}
-                            placeholder="What was it? (optional)"
+                            placeholder={t("exp.notePlaceholder")}
                             placeholderTextColor={c.muted}
-                            accessibilityLabel="Note"
+                            accessibilityLabel={t("exp.note")}
                         />
                     </View>
                     {suggestions.length > 0 ? (
@@ -251,7 +254,7 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                                     onPress={() => setNote(s)}
                                     style={[styles.suggestion, { backgroundColor: c.card, borderColor: c.track }]}
                                     accessibilityRole="button"
-                                    accessibilityLabel={`Use note ${s}`}
+                                    accessibilityLabel={t("exp.useNote", { note: s })}
                                 >
                                     <Text style={[styles.suggestionText, { color: c.muted }]}>{s}</Text>
                                 </PressableScale>
@@ -261,7 +264,7 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                 </View>
 
                 <View style={styles.group}>
-                    <Text style={[styles.label, { color: c.muted }]}>Date</Text>
+                    <Text style={[styles.label, { color: c.muted }]}>{t("exp.date")}</Text>
                     <View style={styles.wrap}>
                         <PressableScale
                             onPress={() => {
@@ -272,7 +275,7 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                             style={dateChip(!customDate && date === today)}
                             accessibilityRole="button"
                         >
-                            <Text style={dateText(!customDate && date === today)}>Today</Text>
+                            <Text style={dateText(!customDate && date === today)}>{t("exp.today")}</Text>
                         </PressableScale>
                         <PressableScale
                             onPress={() => {
@@ -283,33 +286,33 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                             style={dateChip(!customDate && date === yesterday)}
                             accessibilityRole="button"
                         >
-                            <Text style={dateText(!customDate && date === yesterday)}>Yesterday</Text>
+                            <Text style={dateText(!customDate && date === yesterday)}>{t("exp.yesterday")}</Text>
                         </PressableScale>
                         <PressableScale onPress={() => setPickingDate(true)} style={[...dateChip(customDate), styles.pickChip]} accessibilityRole="button">
                             <Icon name="calendar" color={customDate ? c.accent : c.text} size={16} strokeWidth={2} />
-                            <Text style={dateText(customDate)}>Pick date</Text>
+                            <Text style={dateText(customDate)}>{t("exp.pickDate")}</Text>
                         </PressableScale>
                     </View>
                     {customDate ? (
                         <TextInput
                             style={[styles.dateInput, { color: c.text, backgroundColor: c.card, borderColor: c.track }, noOutline]}
                             value={date}
-                            onChangeText={(t) => {
-                                setDate(t);
+                            onChangeText={(text) => {
+                                setDate(text);
                                 setErrors((e) => ({ ...e, date: undefined }));
                             }}
-                            placeholder="YYYY-MM-DD"
+                            placeholder={t("exp.datePlaceholder")}
                             placeholderTextColor={c.muted}
                             autoCapitalize="none"
                             autoCorrect={false}
-                            accessibilityLabel="Date"
+                            accessibilityLabel={t("exp.date")}
                         />
                     ) : null}
                     {errors.date ? <Text style={[styles.error, { color: c.over }]}>{errors.date}</Text> : null}
                 </View>
 
                 <View style={styles.footer}>
-                    {saveError ? <Text style={[styles.error, { color: c.over, textAlign: "center" }]}>Could not save: {saveError}</Text> : null}
+                    {saveError ? <Text style={[styles.error, { color: c.over, textAlign: "center" }]}>{t("common.couldNotSave", { error: localizeError(saveError) })}</Text> : null}
                     <PressableScale
                         haptic
                         onPress={save}
@@ -318,7 +321,7 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                         accessibilityRole="button"
                     >
                         <Text style={[styles.saveText, { color: c.onAccent }]}>
-                            {busy ? "Saving..." : showAmountInButton && typed ? `Save ${money.plain(typed)} ${money.code}` : submitLabel}
+                            {busy ? t("exp.saving") : showAmountInButton && typed ? t("exp.saveAmount", { amount: money.plain(typed), code: money.code }) : submitLabel}
                         </Text>
                     </PressableScale>
                     {onDelete ? (
@@ -327,11 +330,11 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                             disabled={busy}
                             style={[styles.deleteButton, { borderColor: confirmingDelete ? c.over : c.track, backgroundColor: confirmingDelete ? tint(c.over, 0.12) : "transparent" }]}
                             accessibilityRole="button"
-                            accessibilityLabel="Delete expense"
+                            accessibilityLabel={t("exp.delete")}
                         >
                             <Icon name="trash" color={c.over} size={18} strokeWidth={2} />
                             <Text style={[styles.deleteText, { color: c.over }]}>
-                                {confirmingDelete ? "Tap again to delete" : "Delete expense"}
+                                {confirmingDelete ? t("exp.deleteConfirm") : t("exp.delete")}
                             </Text>
                         </PressableScale>
                     ) : null}

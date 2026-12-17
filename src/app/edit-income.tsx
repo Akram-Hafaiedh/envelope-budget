@@ -12,6 +12,8 @@ import { unassigned } from "../core/envelopes";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, useTheme } from "../hooks/useTheme";
 import { useMoney } from "../hooks/useMoney";
+import { useT } from "../hooks/useT";
+import { localizeError, monthName } from "../i18n";
 import { setIncome } from "../lib/budgetStore";
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
@@ -21,6 +23,7 @@ const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object |
 export default function EditIncomeScreen() {
     const c = useTheme();
     const money = useMoney();
+    const { t, lang } = useT();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { envelopes, income, month } = useBudget();
@@ -53,7 +56,7 @@ export default function EditIncomeScreen() {
         const saved = await setIncome(result.income);
         setBusy(false);
         if (!saved.ok) {
-            setError(`Could not save: ${saved.error}`);
+            setError(t("common.couldNotSave", { error: localizeError(saved.error) }));
             return;
         }
         close();
@@ -67,16 +70,16 @@ export default function EditIncomeScreen() {
                 keyboardShouldPersistTaps="handled"
                 automaticallyAdjustKeyboardInsets
             >
-                <TopBar icon="close" onPress={close} title="Income" />
+                <TopBar icon="close" onPress={close} title={t("income.title")} />
 
                 <View style={styles.amountBlock}>
-                    <Text style={[styles.label, { color: c.muted }]}>Income for {monthTitle(month)}</Text>
+                    <Text style={[styles.label, { color: c.muted }]}>{t("income.for", { month: monthTitle(month, lang) })}</Text>
                     <View style={styles.amountRow}>
                         <TextInput
                             style={[styles.amountInput, { color: c.text }, noOutline]}
                             value={text}
-                            onChangeText={(t) => {
-                                setText(t);
+                            onChangeText={(text) => {
+                                setText(text);
                                 setError(null);
                             }}
                             placeholder={money.plain(0)}
@@ -84,7 +87,7 @@ export default function EditIncomeScreen() {
                             keyboardType="decimal-pad"
                             selectionColor={c.accent}
                             autoFocus
-                            accessibilityLabel={`Income in ${money.code}`}
+                            accessibilityLabel={t("income.a11y", { code: money.code })}
                         />
                         <Text style={[styles.unit, { color: c.muted }]}>{money.code}</Text>
                     </View>
@@ -93,9 +96,9 @@ export default function EditIncomeScreen() {
 
                 <View style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}>
                     <View style={styles.cardHeader}>
-                        <Text style={[styles.cardTitle, { color: c.text }]}>Where it goes</Text>
+                        <Text style={[styles.cardTitle, { color: c.text }]}>{t("income.where")}</Text>
                         <Text style={[styles.cardPercent, { color: over ? c.over : c.accent }]}>
-                            {total > 0 ? `${percent}% assigned` : "Nothing to assign yet"}
+                            {total > 0 ? t("income.percent", { percent }) : t("income.nothing")}
                         </Text>
                     </View>
                     <View style={[styles.bar, { backgroundColor: c.track }]}>
@@ -106,7 +109,7 @@ export default function EditIncomeScreen() {
                             <View style={styles.legendLabel}>
                                 <View style={[styles.swatch, { backgroundColor: over ? c.over : c.accent }]} />
                                 <Text style={[styles.legendText, { color: c.muted }]}>
-                                    In your {envelopes.length} {envelopes.length === 1 ? "envelope" : "envelopes"}
+                                    {envelopes.length === 1 ? t("income.inOne") : t("income.inMany", { count: envelopes.length })}
                                 </Text>
                             </View>
                             <Text style={[styles.legendValue, { color: c.text }]}>{money.plain(assigned)}</Text>
@@ -115,7 +118,7 @@ export default function EditIncomeScreen() {
                             <View style={styles.legendLabel}>
                                 <View style={[styles.swatch, styles.swatchEmpty, { backgroundColor: c.track, borderColor: c.muted }]} />
                                 <Text style={[styles.legendText, { color: over ? c.over : c.muted }]}>
-                                    {over ? "Over-assigned" : "Not assigned yet"}
+                                    {over ? t("home.overAssigned") : t("income.notAssigned")}
                                 </Text>
                             </View>
                             <Text style={[styles.legendValue, { color: over ? c.over : c.text }]}>{money.plain(Math.abs(free))}</Text>
@@ -126,12 +129,12 @@ export default function EditIncomeScreen() {
                 <View style={styles.infoRow}>
                     <Icon name="calendar" color={c.muted} size={18} strokeWidth={2} />
                     <Text style={[styles.info, { color: c.muted }]}>
-                        This is the income for {monthTitle(month).split(" ")[0]}. Next month starts from the same amount until you change it.
+                        {t("income.info", { month: monthName(lang, Number(month.split("-")[1])) })}
                     </Text>
                 </View>
 
                 <View style={styles.footer}>
-                    <PrimaryButton label="Save income" onPress={save} busy={busy} />
+                    <PrimaryButton label={t("income.save")} onPress={save} busy={busy} />
                 </View>
             </ScrollView>
         </View>

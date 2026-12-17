@@ -1,7 +1,8 @@
 // Validation for the envelope and income forms (step 4.3). Pure TypeScript: no React, no Expo.
 
 import { Envelope } from "./envelopes";
-import { currencyCode, exampleAmounts } from "./currency";
+import { tr, trIn, Lang, activeLang } from "../i18n";
+import { currencyCode, exampleAmounts, incomeExampleAmounts } from "./currency";
 import { formatPlain, toMillimes } from "./money";
 
 export const MAX_NAME_LENGTH = 40;
@@ -32,19 +33,19 @@ export function validateEnvelopeForm(
 
     const name = input.name.trim().replace(/\s+/g, " ");
     if (!name) {
-        errors.name = "Give the envelope a name";
+        errors.name = tr("form.nameRequired");
     } else if (name.length > MAX_NAME_LENGTH) {
-        errors.name = `Use at most ${MAX_NAME_LENGTH} characters`;
+        errors.name = tr("form.nameTooLong", { max: MAX_NAME_LENGTH });
     } else if (envelopes.some((e) => e.id !== editingId && e.name.toLowerCase() === name.toLowerCase())) {
-        errors.name = "You already have an envelope with this name";
+        errors.name = tr("form.nameTaken");
     }
 
     let budgeted = 0;
     try {
         budgeted = toMillimes(input.budget);
-        if (budgeted < 0) errors.budget = "The budget cannot be negative";
+        if (budgeted < 0) errors.budget = tr("form.budgetNegative");
     } catch {
-        errors.budget = `Enter an amount like ${exampleAmounts()}`;
+        errors.budget = tr("form.amountExample", { example: exampleAmounts() });
     }
 
     if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -56,10 +57,10 @@ export type IncomeResult = { ok: true; income: number } | { ok: false; error: st
 export function validateIncome(text: string): IncomeResult {
     try {
         const income = toMillimes(text);
-        if (income < 0) return { ok: false, error: "Income cannot be negative" };
+        if (income < 0) return { ok: false, error: tr("form.incomeNegative") };
         return { ok: true, income };
     } catch {
-        return { ok: false, error: `Enter an amount like ${exampleAmounts().replace("450", "1800").replace("12.500", "1800.500").replace("12.50", "1800.50")}` };
+        return { ok: false, error: tr("form.amountExample", { example: incomeExampleAmounts() }) };
     }
 }
 
@@ -99,22 +100,27 @@ export function assignmentNote(
     envelopes: readonly Envelope[],
     editingId: string | null,
     budgetText: string,
+    /** Language and currency are passed in so a screen that stays open shows them right after they change. */
+    lang: Lang = activeLang(),
+    code?: string,
 ): AssignmentNote {
+    const plain = (millimes: number): string => formatPlain(millimes, code);
+    const unit = code ?? currencyCode();
     const others = envelopes.filter((e) => e.id !== editingId).reduce((total, e) => total + e.budgeted, 0);
     const current = envelopes.find((e) => e.id === editingId)?.budgeted ?? 0;
     let typed: number;
     try {
         typed = toMillimes(budgetText);
     } catch {
-        return { text: `${formatPlain(income - others)} ${currencyCode()} available to assign`, over: income - others < 0 };
+        return { text: trIn(lang, "note.available", { amount: plain(income - others), code: unit }), over: income - others < 0 };
     }
-    if (typed < 0) return { text: "The budget cannot be negative", over: true };
+    if (typed < 0) return { text: trIn(lang, "form.budgetNegative"), over: true };
     const left = income - others - typed;
-    if (left < 0) return { text: `${formatPlain(-left)} ${currencyCode()} more than your income`, over: true };
+    if (left < 0) return { text: trIn(lang, "note.tooMuch", { amount: plain(-left), code: unit }), over: true };
     const delta = typed - current;
     if (editingId !== null && delta !== 0) {
-        const how = delta > 0 ? "more" : "less";
-        return { text: `${formatPlain(Math.abs(delta))} ${how} than now. ${formatPlain(left)} ${currencyCode()} left to assign.`, over: false };
+        const key = delta > 0 ? "note.more" : "note.less";
+        return { text: trIn(lang, key, { amount: plain(Math.abs(delta)), left: plain(left), code: unit }), over: false };
     }
-    return { text: `${formatPlain(left)} ${currencyCode()} left to assign from your income`, over: false };
+    return { text: trIn(lang, "note.left", { amount: plain(left), code: unit }), over: false };
 }

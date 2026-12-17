@@ -24,11 +24,13 @@ import { useProfile } from "../hooks/useProfile";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { useMoney } from "../hooks/useMoney";
+import { useT } from "../hooks/useT";
 import { refresh } from "../lib/budgetStore";
 
 export default function EnvelopesScreen() {
     const c = useTheme();
     const money = useMoney();
+    const { t, lang } = useT();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { envelopes, archived, expenses, income, today, month, source, loading, error } = useBudget();
@@ -57,14 +59,14 @@ export default function EnvelopesScreen() {
             >
                 <View style={styles.header}>
                     <View style={styles.headerText}>
-                        <Text style={[styles.date, { color: c.muted }]}>Today, {dayTitle(today)}</Text>
-                        <Text style={[styles.title, { color: c.text }]}>{monthTitle(month)}</Text>
+                        <Text style={[styles.date, { color: c.muted }]}>{t("home.today", { date: dayTitle(today, lang) })}</Text>
+                        <Text style={[styles.title, { color: c.text }]}>{monthTitle(month, lang)}</Text>
                     </View>
                     <View style={styles.headerRight}>
                         <View style={[styles.syncChip, { backgroundColor: c.card, borderColor: c.track }]}>
                             <View style={[styles.dot, { backgroundColor: source === "synced" ? c.accent : c.muted }]} />
                             <Text style={[styles.syncText, { color: c.muted }]}>
-                                {source === "synced" ? "Synced" : "Sample data"}
+                                {source === "synced" ? t("home.synced") : t("home.sample")}
                             </Text>
                         </View>
                         {session ? (
@@ -73,7 +75,7 @@ export default function EnvelopesScreen() {
                                 onPress={() => router.push("/profile")}
                                 style={[styles.avatar, { backgroundColor: tint(c.accent, 0.16) }]}
                                 accessibilityRole="button"
-                                accessibilityLabel="Profile"
+                                accessibilityLabel={t("home.profile")}
                             >
                                 <Text style={[styles.avatarText, { color: c.accent }]}>
                                     {initialOf(shownName(profile.displayName, session.user.email))}
@@ -85,9 +87,9 @@ export default function EnvelopesScreen() {
 
                 {error ? (
                     <View style={[styles.notice, { backgroundColor: tint(c.over, 0.12) }]}>
-                        <Text style={[styles.noticeText, { color: c.over }]}>Could not reach your budget: {error}</Text>
+                        <Text style={[styles.noticeText, { color: c.over }]}>{t("home.loadError", { error })}</Text>
                         <Pressable onPress={() => refresh()} accessibilityRole="button">
-                            <Text style={[styles.noticeText, { color: c.accent }]}>Try again</Text>
+                            <Text style={[styles.noticeText, { color: c.accent }]}>{t("home.retry")}</Text>
                         </Pressable>
                     </View>
                 ) : null}
@@ -95,9 +97,9 @@ export default function EnvelopesScreen() {
                 <View style={styles.hero}>
                     <GradientFill stops={[{ offset: 0, color: c.heroA }, { offset: 1, color: c.heroB }]} />
                     <View style={styles.heroTop}>
-                        <Text style={styles.heroLabel}>Left to spend</Text>
+                        <Text style={styles.heroLabel}>{t("home.leftToSpend")}</Text>
                         <View style={styles.heroAmountRow}>
-                            <Text style={styles.heroAmount} accessibilityLabel={`${money.format(sum.remaining)} left to spend`}>
+                            <Text style={styles.heroAmount} accessibilityLabel={t("home.leftToSpendA11y", { amount: money.format(sum.remaining) })}>
                                 {money.plain(sum.remaining)}
                             </Text>
                             <Text style={styles.heroUnit}>{money.code}</Text>
@@ -106,8 +108,8 @@ export default function EnvelopesScreen() {
                     <View style={styles.heroBarBlock}>
                         <HeroBar percent={spentPercent} fill="#FFFFFF" track="rgba(255,255,255,0.2)" />
                         <View style={styles.heroBarLabels}>
-                            <Text style={styles.heroSmall}>{money.plain(sum.spent)} spent</Text>
-                            <Text style={styles.heroSmall}>of {money.plain(sum.budgeted)} budgeted</Text>
+                            <Text style={styles.heroSmall}>{t("home.spentOf", { amount: money.plain(sum.spent) })}</Text>
+                            <Text style={styles.heroSmall}>{t("home.ofBudgeted", { amount: money.plain(sum.budgeted) })}</Text>
                         </View>
                     </View>
                     <View style={styles.tiles}>
@@ -115,44 +117,44 @@ export default function EnvelopesScreen() {
                             style={styles.tile}
                             onPress={() => router.push("/edit-income")}
                             accessibilityRole="button"
-                            accessibilityLabel={`Income ${money.format(income)}. Edit income`}
+                            accessibilityLabel={t("home.incomeA11y", { amount: money.format(income) })}
                         >
-                            <Text style={styles.tileLabel}>Income</Text>
+                            <Text style={styles.tileLabel}>{t("home.income")}</Text>
                             <Text style={styles.tileValue}>{money.plain(income)}</Text>
                         </Pressable>
                         <View style={styles.tile}>
-                            <Text style={styles.tileLabel}>{free < 0 ? "Over-assigned" : "Unassigned"}</Text>
+                            <Text style={styles.tileLabel}>{free < 0 ? t("home.overAssigned") : t("home.unassigned")}</Text>
                             <Text style={styles.tileValue}>{money.plain(Math.abs(free))}</Text>
                         </View>
                         <View style={styles.tile}>
-                            <Text style={styles.tileLabel}>Days left</Text>
+                            <Text style={styles.tileLabel}>{t("home.daysLeft")}</Text>
                             <Text style={styles.tileValue}>{daysLeftInMonth(today)}</Text>
                         </View>
                     </View>
                 </View>
 
                 <View style={styles.sectionHeader}>
-                    <Text style={[styles.sectionTitle, { color: c.text }]}>Envelopes</Text>
+                    <Text style={[styles.sectionTitle, { color: c.text }]}>{t("home.envelopes")}</Text>
                     {waiting ? null : (
                         <Link href="/edit-envelope" style={[styles.sectionLink, { color: c.accent }]} accessibilityRole="button">
-                            Add envelope
+                            {t("home.addEnvelope")}
                         </Link>
                     )}
                 </View>
 
-                {waiting ? <Text style={[styles.hint, { color: c.muted }]}>Loading your budget...</Text> : null}
+                {waiting ? <Text style={[styles.hint, { color: c.muted }]}>{t("home.loading")}</Text> : null}
 
                 {isEmpty ? (
                     <View style={styles.empty}>
                         <View style={[styles.emptyIcon, { backgroundColor: tint(c.accent, 0.14) }]}>
                             <Icon name="envelope" color={c.accent} size={40} strokeWidth={1.7} />
                         </View>
-                        <Text style={[styles.emptyTitle, { color: c.text }]}>Split your money into envelopes</Text>
+                        <Text style={[styles.emptyTitle, { color: c.text }]}>{t("home.emptyTitle")}</Text>
                         <Text style={[styles.emptyText, { color: c.muted }]}>
-                            Give every dinar a job. Set your income, then create envelopes like Rent, Groceries or Transport.
+                            {t("home.emptyBody")}
                         </Text>
                         <Link href="/edit-income" style={[styles.emptyButton, { backgroundColor: c.accent, color: c.onAccent }]} accessibilityRole="button">
-                            Set your income
+                            {t("home.setIncome")}
                         </Link>
                     </View>
                 ) : null}
@@ -162,7 +164,7 @@ export default function EnvelopesScreen() {
                         const look = envelopeLook(s.name);
                         const hue = c.hues[look.hue];
                         const fast = paceAlert(s, today);
-                        const chip = chipFor(s, fast, c);
+                        const chip = chipFor(s, fast, c, t);
                         const done = s.budgeted > 0 && s.remaining === 0;
                         const ringColor = s.level === "over" ? c.over : done ? c.accent : s.level === "warning" ? c.warning : c.accent;
                         return (
@@ -172,9 +174,13 @@ export default function EnvelopesScreen() {
                                     onPress={() => router.push({ pathname: "/envelope", params: { id: s.id } })}
                                     style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}
                                     accessibilityRole="button"
-                                    accessibilityLabel={`${s.name}, ${
-                                        s.remaining < 0 ? `${money.format(-s.remaining)} over` : `${money.format(s.remaining)} left`
-                                    }. Open`}
+                                    accessibilityLabel={t("home.envelopeA11y", {
+                                        name: s.name,
+                                        status:
+                                            s.remaining < 0
+                                                ? t("status.over", { amount: money.format(-s.remaining) })
+                                                : t("status.left", { amount: money.format(s.remaining) }),
+                                    })}
                                 >
                                     <View style={[styles.iconTile, { backgroundColor: tint(hue, 0.18) }]}>
                                         <Icon name={look.icon} color={hue} size={24} />
@@ -192,7 +198,9 @@ export default function EnvelopesScreen() {
                                                         : { color: c.muted },
                                                 ]}
                                             >
-                                                {s.remaining < 0 ? `${money.plain(-s.remaining)} over` : `${money.plain(s.remaining)} left`}
+                                                {s.remaining < 0
+                                                    ? t("status.over", { amount: money.plain(-s.remaining) })
+                                                    : t("status.left", { amount: money.plain(s.remaining) })}
                                             </Text>
                                             {chip ? <StatusChip chip={chip} /> : null}
                                         </View>
@@ -212,7 +220,7 @@ export default function EnvelopesScreen() {
 
                 {recent.length > 0 ? (
                     <View style={[styles.recent, { backgroundColor: c.card, borderColor: c.track }]}>
-                        <Text style={[styles.recentTitle, { color: c.text }]}>Recent expenses</Text>
+                        <Text style={[styles.recentTitle, { color: c.text }]}>{t("home.recent")}</Text>
                         {recent.map((e) => {
                             const envelopeName = envelopes.find((x) => x.id === e.envelopeId)?.name ?? "";
                             return (
@@ -235,7 +243,7 @@ export default function EnvelopesScreen() {
                 {archived.length > 0 ? (
                     <View style={styles.account}>
                         <Link href="/archived" style={[styles.sectionLink, { color: c.muted }]} accessibilityRole="button">
-                            Archived envelopes ({archived.length})
+                            {t("home.archivedLink", { count: archived.length })}
                         </Link>
                     </View>
                 ) : null}
@@ -243,7 +251,7 @@ export default function EnvelopesScreen() {
                 {isConfigured && !session ? (
                     <View style={styles.account}>
                         <Link href="/login" style={[styles.sectionLink, { color: c.accent }]}>
-                            Sign in to sync
+                            {t("home.signInToSync")}
                         </Link>
                     </View>
                 ) : null}
@@ -264,10 +272,10 @@ export default function EnvelopesScreen() {
                     onPress={() => router.push("/add-expense")}
                     style={[styles.fab, { backgroundColor: c.accent, shadowColor: c.accent }]}
                     accessibilityRole="button"
-                    accessibilityLabel="Add expense"
+                    accessibilityLabel={t("home.addExpense")}
                 >
                     <Icon name="plus" color={c.onAccent} size={20} strokeWidth={2.4} />
-                    <Text style={[styles.fabText, { color: c.onAccent }]}>Add expense</Text>
+                    <Text style={[styles.fabText, { color: c.onAccent }]}>{t("home.addExpense")}</Text>
                 </PressableScale>
             </View>
         </View>

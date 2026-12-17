@@ -14,11 +14,13 @@ import { expensesInMonth, monthStatuses, paceAlert } from "../core/envelopes";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { useMoney } from "../hooks/useMoney";
+import { useT } from "../hooks/useT";
 
 /** One envelope: how much is left and the expenses of this month. Opened with ?id=... */
 export default function EnvelopeScreen() {
     const c = useTheme();
     const money = useMoney();
+    const { t, lang } = useT();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { id } = useLocalSearchParams<{ id?: string }>();
@@ -36,7 +38,7 @@ export default function EnvelopeScreen() {
             <View style={[styles.screen, { backgroundColor: c.bg, paddingTop: insets.top + 14, paddingHorizontal: 20, gap: 18 }]}>
                 <Stack.Screen options={{ headerShown: false }} />
                 <TopBar icon="back" onPress={back} title="" />
-                <Text style={[styles.muted, { color: c.muted }]}>This envelope is not available.</Text>
+                <Text style={[styles.muted, { color: c.muted }]}>{t("detail.notAvailable")}</Text>
             </View>
         );
     }
@@ -44,7 +46,7 @@ export default function EnvelopeScreen() {
     const look = envelopeLook(status.name);
     const hue = c.hues[look.hue];
     const fast = paceAlert(status, today);
-    const chip = chipFor(status, fast, c);
+    const chip = chipFor(status, fast, c, t);
     const over = status.remaining < 0;
     const barColor = over ? c.over : status.level === "warning" ? c.warning : c.accent;
     const list = expensesInMonth(expenses, month)
@@ -58,7 +60,7 @@ export default function EnvelopeScreen() {
                 <TopBar
                     icon="back"
                     onPress={back}
-                    title={monthTitle(month)}
+                    title={monthTitle(month, lang)}
                     right={
                         <Link
                             href={{ pathname: "/edit-envelope", params: { id: status.id } }}
@@ -87,32 +89,32 @@ export default function EnvelopeScreen() {
                         <View style={styles.leftRow}>
                             <Text
                                 style={[styles.left, { color: over ? c.over : c.text }]}
-                                accessibilityLabel={over ? `${money.format(-status.remaining)} over budget` : `${money.format(status.remaining)} left`}
+                                accessibilityLabel={over ? t("status.overBudget", { amount: money.format(-status.remaining) }) : t("status.left", { amount: money.format(status.remaining) })}
                             >
                                 {money.plain(Math.abs(status.remaining))}
                             </Text>
-                            <Text style={[styles.leftUnit, { color: over ? c.over : c.muted }]}>{over ? `${money.code} over` : `${money.code} left`}</Text>
+                            <Text style={[styles.leftUnit, { color: over ? c.over : c.muted }]}>{over ? t("status.unitOver", { code: money.code }) : t("status.unitLeft", { code: money.code })}</Text>
                         </View>
                         <HeroBar percent={status.usedPercent} fill={barColor} track={c.track} />
                     </View>
 
                     <View style={styles.tiles}>
-                        <Figure label="Budget" value={money.plain(status.budgeted)} />
-                        <Figure label="Spent" value={money.plain(status.spent)} />
-                        <Figure label="Per day left" value={money.plain(perDayLeft(status.remaining, today))} />
+                        <Figure label={t("detail.budget")} value={money.plain(status.budgeted)} />
+                        <Figure label={t("detail.spent")} value={money.plain(status.spent)} />
+                        <Figure label={t("detail.perDay")} value={money.plain(perDayLeft(status.remaining, today))} />
                     </View>
                 </View>
 
                 <View style={styles.sectionHeader}>
-                    <Text style={[styles.sectionTitle, { color: c.text }]}>Expenses</Text>
-                    <Text style={[styles.muted, { color: c.muted }]}>{list.length} this month</Text>
+                    <Text style={[styles.sectionTitle, { color: c.text }]}>{t("detail.expenses")}</Text>
+                    <Text style={[styles.muted, { color: c.muted }]}>{t("detail.countThisMonth", { count: list.length })}</Text>
                 </View>
 
                 {list.length === 0 ? (
                     <View style={[styles.emptyCard, { backgroundColor: c.card, borderColor: c.track }]}>
-                        <Text style={[styles.emptyTitle, { color: c.text }]}>Nothing spent yet</Text>
+                        <Text style={[styles.emptyTitle, { color: c.text }]}>{t("detail.nothingYet")}</Text>
                         <Text style={[styles.muted, { color: c.muted, textAlign: "center" }]}>
-                            Expenses you add to {status.name} will show up here.
+                            {t("detail.emptyBody", { name: status.name })}
                         </Text>
                     </View>
                 ) : (
@@ -127,13 +129,13 @@ export default function EnvelopeScreen() {
                                     pressed && { backgroundColor: tint(c.accent, 0.08) },
                                 ]}
                                 accessibilityRole="button"
-                                accessibilityLabel={`Edit expense ${e.note ?? status.name}`}
+                                accessibilityLabel={t("detail.editExpenseA11y", { name: e.note ?? status.name })}
                             >
                                 <View style={styles.rowText}>
                                     <Text style={[styles.rowNote, { color: c.text }]} numberOfLines={1}>
                                         {e.note ?? status.name}
                                     </Text>
-                                    <Text style={[styles.rowDate, { color: c.muted }]}>{expenseDateLabel(e.date, today)}</Text>
+                                    <Text style={[styles.rowDate, { color: c.muted }]}>{expenseDateLabel(e.date, today, lang)}</Text>
                                 </View>
                                 <Text style={[styles.rowAmount, { color: c.text }]}>{money.plain(e.amount)}</Text>
                             </Pressable>
@@ -157,11 +159,11 @@ export default function EnvelopeScreen() {
                     onPress={() => router.push({ pathname: "/add-expense", params: { envelope: status.id } })}
                     style={[styles.fab, { backgroundColor: c.accent, shadowColor: c.accent }]}
                     accessibilityRole="button"
-                    accessibilityLabel={`Add expense to ${status.name}`}
+                    accessibilityLabel={t("detail.addToA11y", { name: status.name })}
                 >
                     <Icon name="plus" color={c.onAccent} size={20} strokeWidth={2.4} />
                     <Text style={[styles.fabText, { color: c.onAccent }]} numberOfLines={1}>
-                        Add to {status.name}
+                        {t("detail.addTo", { name: status.name })}
                     </Text>
                 </PressableScale>
             </View>

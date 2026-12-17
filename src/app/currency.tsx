@@ -6,16 +6,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
 import { PressableScale } from "../components/PressableScale";
 import { TopBar } from "../components/TopBar";
-import { CURRENCIES } from "../core/currency";
+import { CURRENCIES, findCurrency } from "../core/currency";
 import { useProfile } from "../hooks/useProfile";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { useMoney } from "../hooks/useMoney";
+import { useT } from "../hooks/useT";
+import { localizeError, MessageKey } from "../i18n";
 import { saveProfile } from "../lib/profileStore";
 
 /** Pick the currency shown next to amounts. It only changes the label and the decimals; nothing is converted. */
 export default function CurrencyScreen() {
     const c = useTheme();
     const money = useMoney();
+    const { t } = useT();
+    const currencyName = (code: string) => (findCurrency(code) ? t(`cur.${code}` as MessageKey) : code);
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const profile = useProfile();
@@ -30,17 +34,17 @@ export default function CurrencyScreen() {
         if (code === profile.currency) return;
         setError(null);
         const result = await saveProfile({ currency: code });
-        if (!result.ok) setError(result.error);
+        if (!result.ok) setError(localizeError(result.error));
     }
 
     return (
         <View style={[styles.screen, { backgroundColor: c.bg }]}>
             <Stack.Screen options={{ headerShown: false }} />
             <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 24 }]}>
-                <TopBar icon="back" onPress={close} title="Currency" />
+                <TopBar icon="back" onPress={close} title={t("currency.title")} />
 
                 {!profile.signedIn ? (
-                    <Text style={[styles.hint, { color: c.muted }]}>Sign in to save your currency on your account.</Text>
+                    <Text style={[styles.hint, { color: c.muted }]}>{t("currency.signInNote")}</Text>
                 ) : null}
 
                 <View style={[styles.card, { backgroundColor: c.card, borderColor: c.track }]}>
@@ -54,13 +58,13 @@ export default function CurrencyScreen() {
                                 style={[styles.row, index > 0 && { borderTopWidth: 1, borderTopColor: c.track }]}
                                 accessibilityRole="button"
                                 accessibilityState={{ selected: active }}
-                                accessibilityLabel={`${cur.name} (${cur.code})`}
+                                accessibilityLabel={`${currencyName(cur.code)} (${cur.code})`}
                             >
                                 <View style={[styles.code, { backgroundColor: tint(c.accent, active ? 0.18 : 0.08) }]}>
                                     <Text style={[styles.codeText, { color: c.accent }]}>{cur.code}</Text>
                                 </View>
                                 <Text style={[styles.name, { color: c.text, fontFamily: active ? fonts.extrabold : fonts.bold }]} numberOfLines={1}>
-                                    {cur.name}
+                                    {currencyName(cur.code)}
                                 </Text>
                                 {active ? <Icon name="check" color={c.accent} size={20} strokeWidth={2.6} /> : null}
                             </PressableScale>
@@ -70,7 +74,7 @@ export default function CurrencyScreen() {
 
                 {error ? <Text style={[styles.error, { color: c.over }]}>{error}</Text> : null}
                 <Text style={[styles.hint, { color: c.muted }]}>
-                    This only changes the label and the number of decimals ({money.format(12500)}). Your amounts are not converted.
+                    {t("currency.note", { example: money.format(12500) })}
                 </Text>
             </ScrollView>
         </View>

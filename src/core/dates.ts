@@ -1,22 +1,18 @@
 // Date labels for the screens. Pure TypeScript: no React, no Expo.
 
+import { activeLang, capitalize, Lang, monthName, monthShort, trIn, weekdayName } from "../i18n";
 import { addDays, daysInMonth } from "./envelopes";
 
-const MONTHS = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
-];
-
-/** "2026-12" -> "December 2026" */
-export function monthTitle(month: string): string {
+/** "2026-12" -> "December 2026" (French: "Décembre 2026"). `lang` defaults to the current language. */
+export function monthTitle(month: string, lang: Lang = activeLang()): string {
     const [year, m] = month.split("-");
-    return `${MONTHS[Number(m) - 1]} ${year}`;
+    return `${capitalize(monthName(lang, Number(m)))} ${year}`;
 }
 
-/** "2026-12-15" -> "15 December" */
-export function dayTitle(iso: string): string {
+/** "2026-12-15" -> "15 December" (French: "15 décembre") */
+export function dayTitle(iso: string, lang: Lang = activeLang()): string {
     const [, m, d] = iso.split("-");
-    return `${Number(d)} ${MONTHS[Number(m) - 1]}`;
+    return `${Number(d)} ${monthName(lang, Number(m))}`;
 }
 
 /** Days after today until the month ends. "2026-12-13" -> 18 */
@@ -25,17 +21,14 @@ export function daysLeftInMonth(iso: string): number {
     return daysInMonth(year, month) - day;
 }
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /** "Today, 15 Dec", "Yesterday, 14 Dec", otherwise "Wednesday, 9 Dec". */
-export function expenseDateLabel(iso: string, todayIso: string): string {
+export function expenseDateLabel(iso: string, todayIso: string, lang: Lang = activeLang()): string {
     const [, m, d] = iso.split("-");
-    const short = `${Number(d)} ${MONTHS_SHORT[Number(m) - 1]}`;
-    if (iso === todayIso) return `Today, ${short}`;
-    if (iso === addDays(todayIso, -1)) return `Yesterday, ${short}`;
+    const short = `${Number(d)} ${monthShort(lang, Number(m))}`;
+    if (iso === todayIso) return `${trIn(lang, "date.today")}, ${short}`;
+    if (iso === addDays(todayIso, -1)) return `${trIn(lang, "date.yesterday")}, ${short}`;
     const [year, month, day] = iso.split("-").map(Number) as [number, number, number];
-    return `${WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]}, ${short}`;
+    return `${capitalize(weekdayName(lang, new Date(Date.UTC(year, month - 1, day)).getUTCDay()))}, ${short}`;
 }
 
 /** What you can spend each day for the rest of the month, today included. Never below zero. */

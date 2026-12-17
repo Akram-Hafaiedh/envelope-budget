@@ -18,6 +18,8 @@ import { toMillimes } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { useMoney } from "../hooks/useMoney";
+import { useT } from "../hooks/useT";
+import { localizeError } from "../i18n";
 import { addEnvelope, archiveEnvelope, removeEnvelope, updateEnvelope } from "../lib/budgetStore";
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
@@ -27,6 +29,7 @@ const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object |
 export default function EditEnvelopeScreen() {
     const c = useTheme();
     const money = useMoney();
+    const { t, lang } = useT();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { id } = useLocalSearchParams<{ id?: string }>();
@@ -58,7 +61,7 @@ export default function EditEnvelopeScreen() {
         const saved = editing ? await updateEnvelope(editing.id, result.values) : await addEnvelope(result.values);
         setBusy(false);
         if (!saved.ok) {
-            setSaveError(saved.error);
+            setSaveError(localizeError(saved.error));
             return;
         }
         close();
@@ -76,7 +79,7 @@ export default function EditEnvelopeScreen() {
         const done = await archiveEnvelope(editing.id);
         setBusy(false);
         if (!done.ok) {
-            setSaveError(done.error);
+            setSaveError(localizeError(done.error));
             return;
         }
         leaveToList();
@@ -94,7 +97,7 @@ export default function EditEnvelopeScreen() {
         setBusy(false);
         setConfirmDelete(false);
         if (!removed.ok) {
-            setSaveError(removed.error);
+            setSaveError(localizeError(removed.error));
             return;
         }
         leaveToList();
@@ -105,13 +108,13 @@ export default function EditEnvelopeScreen() {
         return (
             <View style={[styles.screen, { backgroundColor: c.bg, paddingTop: insets.top + 14, paddingHorizontal: 20, gap: 18 }]}>
                 <Stack.Screen options={{ headerShown: false, presentation: "modal" }} />
-                <TopBar icon="close" onPress={close} title="Edit envelope" />
-                <Text style={[styles.hint, { color: c.muted }]}>This envelope is not available.</Text>
+                <TopBar icon="close" onPress={close} title={t("env.edit")} />
+                <Text style={[styles.hint, { color: c.muted }]}>{t("detail.notAvailable")}</Text>
             </View>
         );
     }
 
-    const previewName = name.trim() || "New envelope";
+    const previewName = name.trim() || t("env.new");
     const look = envelopeLook(name.trim() || "envelope");
     const hue = name.trim() ? c.hues[look.hue] : c.muted;
     let previewBudget = money.plain(0);
@@ -120,7 +123,7 @@ export default function EditEnvelopeScreen() {
     } catch {
         // keep the placeholder while the field is empty or half typed
     }
-    const note = assignmentNote(income, envelopes, editing?.id ?? null, budget);
+    const note = assignmentNote(income, envelopes, editing?.id ?? null, budget, lang, money.code);
 
     const box = (field: "name" | "budget", bad: boolean) => [
         styles.box,
@@ -141,7 +144,7 @@ export default function EditEnvelopeScreen() {
                 keyboardShouldPersistTaps="handled"
                 automaticallyAdjustKeyboardInsets
             >
-                <TopBar icon="close" onPress={close} title={editing ? "Edit envelope" : "New envelope"} />
+                <TopBar icon="close" onPress={close} title={editing ? t("env.edit") : t("env.new")} />
 
                 <View style={[styles.preview, { backgroundColor: c.card, borderColor: c.track }]}>
                     <View style={[styles.previewIcon, { backgroundColor: tint(hue, 0.18) }]}>
@@ -151,28 +154,28 @@ export default function EditEnvelopeScreen() {
                         <Text style={[styles.previewName, { color: c.text }]} numberOfLines={1}>
                             {previewName}
                         </Text>
-                        <Text style={[styles.previewBudget, { color: c.muted }]}>{previewBudget} {money.code} each month</Text>
+                        <Text style={[styles.previewBudget, { color: c.muted }]}>{t("archived.eachMonth", { amount: previewBudget, code: money.code })}</Text>
                     </View>
                 </View>
 
                 <View style={styles.group}>
-                    <Text style={[styles.label, { color: c.muted }]}>Name</Text>
+                    <Text style={[styles.label, { color: c.muted }]}>{t("env.name")}</Text>
                     <View style={box("name", !!errors.name)}>
                         <TextInput
                             style={[styles.input, { color: c.text }, noOutline]}
                             value={name}
-                            onChangeText={(t) => {
-                                setName(t);
+                            onChangeText={(text) => {
+                                setName(text);
                                 setErrors((e) => ({ ...e, name: undefined }));
                             }}
                             onFocus={() => setFocus("name")}
                             onBlur={() => setFocus(null)}
-                            placeholder="Groceries"
+                            placeholder={t("env.namePlaceholder")}
                             placeholderTextColor={c.muted}
                             maxLength={MAX_NAME_LENGTH + 10}
                             autoFocus={!editing}
                             selectionColor={c.accent}
-                            accessibilityLabel="Envelope name"
+                            accessibilityLabel={t("env.nameA11y")}
                         />
                     </View>
                     {errors.name ? (
@@ -184,13 +187,13 @@ export default function EditEnvelopeScreen() {
                 </View>
 
                 <View style={styles.group}>
-                    <Text style={[styles.label, { color: c.muted }]}>Budget for the month</Text>
+                    <Text style={[styles.label, { color: c.muted }]}>{t("env.budget")}</Text>
                     <View style={box("budget", !!errors.budget)}>
                         <TextInput
                             style={[styles.input, { color: c.text }, noOutline]}
                             value={budget}
-                            onChangeText={(t) => {
-                                setBudget(t);
+                            onChangeText={(text) => {
+                                setBudget(text);
                                 setErrors((e) => ({ ...e, budget: undefined }));
                             }}
                             onFocus={() => setFocus("budget")}
@@ -199,7 +202,7 @@ export default function EditEnvelopeScreen() {
                             placeholderTextColor={c.muted}
                             keyboardType="decimal-pad"
                             selectionColor={c.accent}
-                            accessibilityLabel={`Budget in ${money.code}`}
+                            accessibilityLabel={t("env.budgetA11y", { code: money.code })}
                         />
                         <Text style={[styles.unit, { color: c.muted }]}>{money.code}</Text>
                     </View>
@@ -222,33 +225,33 @@ export default function EditEnvelopeScreen() {
                             onPress={archive}
                             disabled={busy}
                             accessibilityRole="button"
-                            accessibilityLabel="Archive envelope"
+                            accessibilityLabel={t("env.archive")}
                             style={[styles.archiveCard, { backgroundColor: c.card, borderColor: c.track }]}
                         >
                             <View style={[styles.archiveIcon, { backgroundColor: tint(c.accent, 0.12) }]}>
                                 <Icon name="archive" color={c.accent} size={20} strokeWidth={2} />
                             </View>
                             <View style={styles.previewText}>
-                                <Text style={[styles.archiveTitle, { color: c.text }]}>Archive envelope</Text>
+                                <Text style={[styles.archiveTitle, { color: c.text }]}>{t("env.archive")}</Text>
                                 <Text style={[styles.hint, { color: c.muted }]}>
-                                    Hides it from your list. Its expenses stay in your history, and you can bring it back.
+                                    {t("env.archiveBody")}
                                 </Text>
                             </View>
                         </Pressable>
                         <Pressable onPress={remove} disabled={busy} accessibilityRole="button" style={styles.deleteLink}>
                             <Text style={[styles.deleteTitle, { color: c.over }]}>
-                                {confirmDelete ? "Tap again to delete this envelope" : "Delete envelope"}
+                                {confirmDelete ? t("env.deleteConfirm") : t("env.delete")}
                             </Text>
                         </Pressable>
                         <Text style={[styles.hint, { color: c.muted, textAlign: "center" }]}>
-                            You can delete an envelope once it has no expenses. Until then, archive it.
+                            {t("env.deleteHint")}
                         </Text>
                     </View>
                 ) : null}
 
                 <View style={styles.footer}>
-                    {saveError ? <Text style={[styles.error, { color: c.over, textAlign: "center" }]}>Could not save: {saveError}</Text> : null}
-                    <PrimaryButton label={editing ? "Save changes" : "Add envelope"} onPress={save} busy={busy} />
+                    {saveError ? <Text style={[styles.error, { color: c.over, textAlign: "center" }]}>{t("common.couldNotSave", { error: localizeError(saveError) })}</Text> : null}
+                    <PrimaryButton label={editing ? t("env.save") : t("home.addEnvelope")} onPress={save} busy={busy} />
                 </View>
             </ScrollView>
         </View>
