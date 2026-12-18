@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "../components/Icon";
@@ -38,6 +38,7 @@ export default function EditEnvelopeScreen() {
 
     const [name, setName] = useState(editing?.name ?? "");
     const [budget, setBudget] = useState(editing ? amountToText(editing.budgeted) : "");
+    const [carryOver, setCarryOver] = useState(editing?.carryOver ?? false);
     const [focus, setFocus] = useState<"name" | "budget" | null>(null);
     const [errors, setErrors] = useState<EnvelopeFormErrors>({});
     const [busy, setBusy] = useState(false);
@@ -51,7 +52,7 @@ export default function EditEnvelopeScreen() {
 
     async function save() {
         if (busy) return;
-        const result = validateEnvelopeForm({ name, budget }, envelopes, editing?.id ?? null);
+        const result = validateEnvelopeForm({ name, budget, carryOver }, envelopes, editing?.id ?? null);
         if (!result.ok) {
             setErrors(result.errors);
             return;
@@ -219,6 +220,24 @@ export default function EditEnvelopeScreen() {
                     )}
                 </View>
 
+                <View style={[styles.carryCard, { backgroundColor: c.card, borderColor: c.track }]}>
+                    <View style={styles.carryText}>
+                        <Text style={[styles.archiveTitle, { color: c.text }]}>{t("env.carry")}</Text>
+                        <Text style={[styles.helper, { color: c.muted }]}>{t("env.carryBody")}</Text>
+                        {editing?.carriedIn ? (
+                            <Text style={[styles.helper, { color: c.accent }]}>
+                                {t("env.carriedNow", { amount: money.plain(editing.carriedIn), code: money.code })}
+                            </Text>
+                        ) : null}
+                    </View>
+                    <Switch
+                        value={carryOver}
+                        onValueChange={setCarryOver}
+                        trackColor={{ true: c.accent, false: c.track }}
+                        accessibilityLabel={t("env.carry")}
+                    />
+                </View>
+
                 {editing ? (
                     <View style={styles.group}>
                         <Pressable
@@ -277,6 +296,8 @@ const styles = StyleSheet.create({
     helper: { fontSize: 13, fontFamily: fonts.semibold, flex: 1 },
     dot: { width: 7, height: 7, borderRadius: 4 },
     hint: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semibold },
+    carryCard: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 18, borderWidth: 1 },
+    carryText: { flex: 1, minWidth: 0, gap: 4 },
     archiveCard: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 18, borderWidth: 1 },
     archiveIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
     archiveTitle: { fontSize: 15, fontFamily: fonts.extrabold },

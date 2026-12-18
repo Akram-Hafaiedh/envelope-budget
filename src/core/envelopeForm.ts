@@ -10,6 +10,8 @@ export const MAX_NAME_LENGTH = 40;
 export interface EnvelopeFormInput {
     /** What the person typed, e.g. "Groceries". */
     name: string;
+    /** The carry-over switch. */
+    carryOver?: boolean;
     /** What the person typed, e.g. "450" or "12,5". */
     budget: string;
 }
@@ -18,6 +20,8 @@ export interface EnvelopeValues {
     name: string;
     /** Millimes. */
     budgeted: number;
+    /** Step 5.0. Missing means the switch was not part of this change. */
+    carryOver?: boolean;
 }
 
 export type EnvelopeFormErrors = Partial<Record<"name" | "budget", string>>;
@@ -49,7 +53,7 @@ export function validateEnvelopeForm(
     }
 
     if (Object.keys(errors).length > 0) return { ok: false, errors };
-    return { ok: true, values: { name, budgeted } };
+    return { ok: true, values: input.carryOver === undefined ? { name, budgeted } : { name, budgeted, carryOver: input.carryOver } };
 }
 
 export type IncomeResult = { ok: true; income: number } | { ok: false; error: string };

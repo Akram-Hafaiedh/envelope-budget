@@ -9,6 +9,12 @@ export interface Envelope {
   name: string;
   /** Amount assigned to this envelope for the month, in millimes. */
   budgeted: number;
+  /** Step 5.0: unspent money of earlier months moves into this envelope. Missing means false. */
+  carryOver?: boolean;
+  /** "YYYY-MM": the first month that counts for carry-over. Set when the switch is turned on. */
+  carryFrom?: string | null;
+  /** Money carried in from earlier months (millimes). Worked out by `withCarryOver`, never stored. */
+  carriedIn?: number;
 }
 
 export interface Expense {
@@ -28,7 +34,10 @@ export type Level = "ok" | "warning" | "over";
 export interface EnvelopeStatus {
   id: string;
   name: string;
+  /** What can be spent this month: the monthly budget plus the money carried in. */
   budgeted: number;
+  /** The part of `budgeted` that came from earlier months. 0 when carry-over is off. */
+  carriedIn: number;
   spent: number;
   remaining: number;
   /** Whole percent of the budget used, never below 0. A zero budget with spending counts as 100. */
@@ -96,18 +105,17 @@ export function expensesInMonth(expenses: readonly Expense[], month: string): Ex
 /** Status of one envelope. Pass only the expenses of the month you want to look at. */
 export function envelopeStatus(envelope: Envelope, expenses: readonly Expense[]): EnvelopeStatus {
   const spent = sum(expenses.filter((e) => e.envelopeId === envelope.id).map((e) => e.amount));
-  const remaining = subtract(envelope.budgeted, spent);
+  const carriedIn = envelope.carriedIn ?? 0;
+  const available = envelope.budgeted + carriedIn;
+  const remaining = subtract(available, spent);
   const usedPercent =
-    envelope.budgeted > 0
-      ? Math.max(0, Math.floor((spent * 100) / envelope.budgeted))
-      : spent > 0
-        ? 100
-        : 0;
-  const level: Level = spent > envelope.budgeted ? "over" : usedPercent >= WARNING_PERCENT ? "warning" : "ok";
+    available > 0 ? Math.max(0, Math.floor((spent * 100) / available)) : spent > 0 ? 100 : 0;
+  const level: Level = spent > available ? "over" : usedPercent >= WARNING_PERCENT ? "warning" : "ok";
   return {
     id: envelope.id,
     name: envelope.name,
-    budgeted: envelope.budgeted,
+    budgeted: available,
+    carriedIn,
     spent,
     remaining,
     usedPercent,

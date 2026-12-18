@@ -5,14 +5,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GradientFill } from "../components/GradientFill";
 import { Icon } from "../components/Icon";
+import { LanguageSwitch } from "../components/LanguageSwitch";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { AuthFormErrors, AuthMode, friendlyAuthError, isValidEmail, validateAuthForm } from "../core/authForm";
 import { MIN_PASSWORD_LENGTH } from "../core/passwordForm";
 import { sendPasswordReset, signIn, signUp, useAuth } from "../hooks/useAuth";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { useT } from "../hooks/useT";
-import { LANGUAGES } from "../i18n";
-import { setLanguagePreference } from "../lib/languageStore";
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
 const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object | undefined;
@@ -245,21 +244,7 @@ export default function LoginScreen() {
                     </>
                 )}
 
-                <View style={styles.langRow}>
-                    {LANGUAGES.map((l) => (
-                        <Pressable
-                            key={l.code}
-                            onPress={() => void setLanguagePreference(l.code)}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: l.code === lang }}
-                            accessibilityLabel={l.name}
-                        >
-                            <Text style={[styles.langText, { color: l.code === lang ? c.accent : c.muted, fontFamily: l.code === lang ? fonts.extrabold : fonts.bold }]}>
-                                {l.name}
-                            </Text>
-                        </Pressable>
-                    ))}
-                </View>
+                <LanguageSwitch />
             </ScrollView>
         </KeyboardAvoidingView>
     );
@@ -291,7 +276,5 @@ const styles = StyleSheet.create({
     switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
     switchText: { fontSize: 14, fontFamily: fonts.semibold },
     switchLink: { fontSize: 14, fontFamily: fonts.extrabold },
-    langRow: { flexDirection: "row", justifyContent: "center", gap: 20 },
-    langText: { fontSize: 13 },
     skip: { textAlign: "center", fontSize: 13, fontFamily: fonts.bold },
 });

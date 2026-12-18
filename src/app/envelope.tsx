@@ -103,6 +103,11 @@ export default function EnvelopeScreen() {
                         <Figure label={t("detail.spent")} value={money.plain(status.spent)} />
                         <Figure label={t("detail.perDay")} value={money.plain(perDayLeft(status.remaining, today))} />
                     </View>
+                    {status.carriedIn > 0 ? (
+                        <Text style={[styles.carriedNote, { color: c.muted }]}>
+                            {t("detail.carried", { amount: money.plain(status.carriedIn), code: money.code })}
+                        </Text>
+                    ) : null}
                 </View>
 
                 <View style={styles.sectionHeader}>
@@ -182,6 +187,7 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+    carriedNote: { fontSize: 12, fontFamily: fonts.semibold },
     screen: { flex: 1 },
     content: { paddingHorizontal: 20, gap: 18 },
     editLink: { fontSize: 14, fontFamily: fonts.bold, textAlign: "right" },

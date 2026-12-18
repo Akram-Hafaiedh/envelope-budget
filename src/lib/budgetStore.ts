@@ -3,6 +3,7 @@
 // Signed in: loaded from Supabase through a BudgetApi, and new expenses are saved there first.
 // Screens read it through useBudget and never talk to Supabase themselves.
 
+import { withCarryOver } from "../core/carryOver";
 import { EnvelopeValues, envelopeIdFor } from "../core/envelopeForm";
 import { Envelope, Expense, monthOf } from "../core/envelopes";
 import { NewExpense } from "../core/expenseForm";
@@ -18,6 +19,8 @@ export interface BudgetState {
   /** Archived envelopes: hidden from the lists and totals, their expenses stay in the history. */
   archived: readonly Envelope[];
   expenses: readonly Expense[];
+  /** Step 5.0: earlier months' expenses of the envelopes that carry over. Only used to work out `carriedIn`. */
+  history: readonly Expense[];
   /** Income for the month, in millimes. */
   income: number;
   /** "YYYY-MM-DD". Fixed in sample mode, the device's date once signed in. */
@@ -39,6 +42,7 @@ const sampleState = (): BudgetState => ({
   envelopes: sampleEnvelopes,
   archived: [],
   expenses: sampleExpenses,
+  history: [],
   income: SAMPLE_INCOME,
   today: SAMPLE_TODAY,
   month: SAMPLE_MONTH,
@@ -77,6 +81,19 @@ export function subscribe(listener: () => void): () => void {
   };
 }
 
+type Loaded = Awaited<ReturnType<BudgetApi["load"]>>;
+
+/** The loaded data as the state keeps it: carried-in money worked out for every envelope that carries over. */
+function derived(data: Loaded, month: string): Pick<BudgetState, "envelopes" | "archived" | "expenses" | "history" | "income"> {
+  const history = data.history ?? [];
+  return {
+    ...data,
+    history,
+    envelopes: withCarryOver(data.envelopes, history, month),
+    archived: withCarryOver(data.archived, history, month),
+  };
+}
+
 async function loadInto(run: number, uid: string, theApi: BudgetApi, today: string, month: string): Promise<void> {
   try {
     let data = await theApi.load(uid, month);
@@ -87,7 +104,7 @@ async function loadInto(run: number, uid: string, theApi: BudgetApi, today: stri
       data = await theApi.load(uid, month);
     }
     if (run !== loadId) return;
-    set({ ...state, ...data, today, month, source: "synced", loading: false, error: null });
+    set({ ...state, ...derived(data, month), today, month, source: "synced", loading: false, error: null });
     startLive(uid, theApi);
   } catch (e) {
     if (run !== loadId) return;
@@ -129,7 +146,7 @@ export async function connect(newApi: BudgetApi, newUserId: string, now: Date = 
   userId = newUserId;
   const today = toIsoDate(now);
   const month = monthOf(today);
-  set({ envelopes: [], archived: [], expenses: [], income: 0, today, month, source: "synced", loading: true, error: null });
+  set({ envelopes: [], archived: [], expenses: [], history: [], income: 0, today, month, source: "synced", loading: true, error: null });
   await loadInto(run, newUserId, newApi, today, month);
 }
 
@@ -182,8 +199,9 @@ export async function refreshQuietly(now: Date = new Date()): Promise<void> {
     scheduleQuietReload(); // this answer may be older than a save of this device
     return;
   }
-  if (sameBudget(state, data) && state.today === today && state.month === month) return;
-  set({ ...state, ...data, today, month });
+  const next = derived(data, month);
+  if (sameBudget(state, next) && state.today === today && state.month === month) return;
+  set({ ...state, ...next, today, month });
 }
 
 /** Synced: saved in the database first, so a failure is reported and nothing is shown that was not saved. */
@@ -232,8 +250,20 @@ async function saved(
   }
 }
 
+/** The envelope with its carry-over fields set from the switch, and `carriedIn` worked out again. */
+function carrying(envelope: Envelope, switchOn: boolean | undefined, carryFrom: string | null): Envelope {
+  const { carryOver: _a, carryFrom: _b, carriedIn: _c, ...rest } = envelope;
+  const base: Envelope = switchOn === undefined ? envelope : switchOn ? { ...rest, carryOver: true, carryFrom } : rest;
+  return base.carryOver ? { ...base, carriedIn: withCarryOver([base], state.history, state.month)[0]?.carriedIn ?? 0 } : base;
+}
+
 export async function addEnvelope(values: EnvelopeValues): Promise<SaveResult> {
-  const envelope: Envelope = { id: envelopeIdFor(values.name, [...state.envelopes, ...state.archived]), ...values };
+  const { carryOver, ...plain } = values;
+  const envelope: Envelope = carrying(
+    { id: envelopeIdFor(values.name, [...state.envelopes, ...state.archived]), ...plain },
+    carryOver,
+    state.month,
+  );
   if (state.source !== "synced") {
     set({ ...state, envelopes: [...state.envelopes, envelope] });
     return { ok: true };
@@ -251,17 +281,21 @@ export async function addEnvelope(values: EnvelopeValues): Promise<SaveResult> {
 }
 
 export async function updateEnvelope(id: string, values: EnvelopeValues): Promise<SaveResult> {
+  const current = state.envelopes.find((e) => e.id === id);
+  if (!current) return { ok: false, error: "This envelope no longer exists" };
+  // Turning the switch on starts counting this month; leaving it on keeps the original start.
+  const carryFrom = values.carryOver ? (current.carryOver && current.carryFrom ? current.carryFrom : state.month) : null;
+  const { carryOver, ...plain } = values;
   const change = (): BudgetState => ({
     ...state,
-    envelopes: state.envelopes.map((e) => (e.id === id ? { ...e, ...values } : e)),
+    envelopes: state.envelopes.map((e) => (e.id === id ? carrying({ ...e, ...plain }, carryOver, carryFrom) : e)),
   });
-  if (!state.envelopes.some((e) => e.id === id)) return { ok: false, error: "This envelope no longer exists" };
   if (state.source !== "synced") {
     set(change());
     return { ok: true };
   }
   return saved(async (a, uid) => {
-    await a.updateEnvelope(uid, id, values);
+    await a.updateEnvelope(uid, id, { ...values, carryFrom });
   }, change);
 }
 

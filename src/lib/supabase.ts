@@ -21,6 +21,8 @@ export type Database = {
           budgeted: number;
           created_at: string;
           archived_at: string | null;
+          carry_over: boolean;
+          carry_from: string | null;
         };
         Insert: {
           id: string;
@@ -29,6 +31,8 @@ export type Database = {
           budgeted: number;
           created_at?: string;
           archived_at?: string | null;
+          carry_over?: boolean;
+          carry_from?: string | null;
         };
         Update: {
           id?: string;
@@ -37,6 +41,8 @@ export type Database = {
           budgeted?: number;
           created_at?: string;
           archived_at?: string | null;
+          carry_over?: boolean;
+          carry_from?: string | null;
         };
         Relationships: [];
       };

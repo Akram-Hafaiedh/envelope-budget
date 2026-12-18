@@ -22,3 +22,12 @@ describe("row mapping", () => {
         expect(expenseFromRow({ id: "x", envelope_id: "e", amount: -5000, date: "2026-12-01", note: null }).amount).toBe(-5000);
     });
 });
+
+describe("carry-over columns", () => {
+    it("reads the switch only when both columns agree", () => {
+        const base = { id: "fun", name: "Fun", budgeted: 1 };
+        expect(envelopeFromRow({ ...base, carry_over: true, carry_from: "2026-10" })).toEqual({ ...base, carryOver: true, carryFrom: "2026-10" });
+        expect(envelopeFromRow({ ...base, carry_over: false, carry_from: null })).toEqual(base);
+        expect(envelopeFromRow({ ...base, carry_over: true, carry_from: null })).toEqual(base);
+    });
+});

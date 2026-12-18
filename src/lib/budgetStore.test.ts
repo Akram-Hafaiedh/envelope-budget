@@ -36,6 +36,10 @@ function fakeApi(overrides: Partial<BudgetApi> = {}) {
         envelopes: [...db.envelopes],
         archived: [...db.archived],
         expenses: db.expenses.filter((e) => e.date.startsWith(month)),
+        // Like the real API: earlier months, only for envelopes that carry over.
+        history: db.expenses.filter(
+          (e) => e.date < `${month}-01` && [...db.envelopes, ...db.archived].some((x) => x.id === e.envelopeId && x.carryOver),
+        ),
         income: db.income,
       };
     },
@@ -79,7 +83,12 @@ function fakeApi(overrides: Partial<BudgetApi> = {}) {
     },
     async updateEnvelope(userId, id, values) {
       calls.push(`updateEnvelope:${userId}:${id}`);
-      db.envelopes = db.envelopes.map((e) => (e.id === id ? { ...e, ...values } : e));
+      const { carryOver, carryFrom, ...plain } = values;
+      db.envelopes = db.envelopes.map((e) => {
+        if (e.id !== id) return e;
+        const { carryOver: _o, carryFrom: _f, carriedIn: _c, ...rest } = e;
+        return carryOver ? { ...rest, ...plain, carryOver: true, carryFrom } : carryOver === false ? { ...rest, ...plain } : { ...e, ...plain };
+      });
       return db.envelopes.find((e) => e.id === id) as Envelope;
     },
     async deleteEnvelope(userId, id) {
@@ -717,5 +726,54 @@ describe("step V4: expenses and archive", () => {
     const env = getState().envelopes[0];
     await archiveEnvelope(env.id);
     expect(getState().archived).toEqual([env]);
+  });
+});
+
+describe("step 5.0: carry-over", () => {
+  const signedIn = async () => {
+    const { api, db } = fakeApi();
+    db.envelopes = [{ id: "fun", name: "Fun", budgeted: 100_000 }];
+    await connect(api, "u1", NOW);
+    return { api, db };
+  };
+
+  it("turning the switch on starts counting this month, so nothing is carried yet", async () => {
+    const { db } = await signedIn();
+    expect((await updateEnvelope("fun", { name: "Fun", budgeted: 100_000, carryOver: true })).ok).toBe(true);
+    expect(db.envelopes[0]).toMatchObject({ carryOver: true, carryFrom: "2026-12" });
+    expect(getState().envelopes[0]).toMatchObject({ carryOver: true, carryFrom: "2026-12", carriedIn: 0 });
+  });
+
+  it("keeps the original start month when the envelope is edited with the switch still on", async () => {
+    const { db } = await signedIn();
+    db.envelopes = [{ id: "fun", name: "Fun", budgeted: 100_000, carryOver: true, carryFrom: "2026-10" }];
+    await refresh(NOW);
+    expect(getState().envelopes[0]?.carriedIn).toBe(200_000); // Oct and Nov, nothing spent
+    await updateEnvelope("fun", { name: "Fun", budgeted: 100_000, carryOver: true });
+    expect(db.envelopes[0]?.carryFrom).toBe("2026-10");
+  });
+
+  it("uses earlier spending from the loaded history", async () => {
+    const { db } = await signedIn();
+    db.envelopes = [{ id: "fun", name: "Fun", budgeted: 100_000, carryOver: true, carryFrom: "2026-10" }];
+    db.expenses = [{ id: "x", envelopeId: "fun", amount: 30_000, date: "2026-10-04" }];
+    await refresh(NOW);
+    // Oct: 100 - 30 = 70 carried. Nov: nothing spent, 100 + 70 = 170 carried into December.
+    expect(getState().envelopes[0]?.carriedIn).toBe(170_000);
+  });
+
+  it("turning the switch off clears the carry-over", async () => {
+    const { db } = await signedIn();
+    db.envelopes = [{ id: "fun", name: "Fun", budgeted: 100_000, carryOver: true, carryFrom: "2026-11" }];
+    await refresh(NOW);
+    await updateEnvelope("fun", { name: "Fun", budgeted: 100_000, carryOver: false });
+    expect(db.envelopes[0]?.carryOver).toBeUndefined();
+    expect(getState().envelopes[0]).not.toHaveProperty("carriedIn");
+  });
+
+  it("a new envelope can start with the switch on; sample mode works too", async () => {
+    resetStore();
+    await addEnvelope({ name: "Gifts", budgeted: 20_000, carryOver: true });
+    expect(getState().envelopes.find((e) => e.id === "gifts")).toMatchObject({ carryOver: true, carryFrom: "2026-12", carriedIn: 0 });
   });
 });

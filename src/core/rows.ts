@@ -9,6 +9,9 @@ export interface EnvelopeRow {
   budgeted: number;
   /** Set when the envelope is archived. */
   archived_at?: string | null;
+  /** Step 5.0 */
+  carry_over?: boolean;
+  carry_from?: string | null;
 }
 
 export interface ExpenseRow {
@@ -21,7 +24,12 @@ export interface ExpenseRow {
 }
 
 export function envelopeFromRow(row: EnvelopeRow): Envelope {
-  return { id: row.id, name: row.name, budgeted: row.budgeted };
+  const envelope: Envelope = { id: row.id, name: row.name, budgeted: row.budgeted };
+  if (row.carry_over && row.carry_from) {
+    envelope.carryOver = true;
+    envelope.carryFrom = row.carry_from;
+  }
+  return envelope;
 }
 
 export function expenseFromRow(row: ExpenseRow): Expense {

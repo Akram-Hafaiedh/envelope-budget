@@ -3,6 +3,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { earliestCarryMonth } from "../core/carryOver";
 import type { Envelope, Expense } from "../core/envelopes";
 import type { EnvelopeValues } from "../core/envelopeForm";
 import type { NewExpense } from "../core/expenseForm";
@@ -17,6 +18,8 @@ export interface LoadedBudget {
   archived: Envelope[];
   /** Only the expenses of the month that was asked for. */
   expenses: Expense[];
+  /** Step 5.0: expenses of the months before it, only of envelopes that carry over (needed for the carried-in money). */
+  history?: Expense[];
   /** Income of that month, or of the latest earlier month, or 0 when none was ever set. */
   income: number;
 }
@@ -31,7 +34,8 @@ export interface BudgetApi {
   deleteExpense(userId: string, id: string): Promise<void>;
   /** Step 4.3. `id` is chosen by the app. Fails when the person already has an envelope with this id. */
   insertEnvelope(userId: string, envelope: Envelope): Promise<Envelope>;
-  updateEnvelope(userId: string, id: string, values: EnvelopeValues): Promise<Envelope>;
+  /** `carryFrom` is only used when `values.carryOver` is set: the month the switch was turned on (null turns it off). */
+  updateEnvelope(userId: string, id: string, values: EnvelopeValues & { carryFrom?: string | null }): Promise<Envelope>;
   /** Refuses (throws HAS_EXPENSES_MESSAGE) when the envelope has any expense, in any month. */
   deleteEnvelope(userId: string, id: string): Promise<void>;
   /** Step V4. Hides the envelope; its expenses stay. */
@@ -77,10 +81,26 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
           .limit(1),
       ]);
       const rows = check(envelopes) ?? [];
+      const all = rows.map(envelopeFromRow);
+      // Carry-over needs the spending of the months before this one, but only for envelopes that carry over.
+      const from = earliestCarryMonth(all);
+      let history: Expense[] = [];
+      if (from && from < month) {
+        const ids = all.filter((e) => e.carryOver).map((e) => e.id);
+        const past = await client
+          .from("expenses")
+          .select("*")
+          .eq("user_id", userId)
+          .in("envelope_id", ids)
+          .gte("date", `${from}-01`)
+          .lt("date", `${month}-01`);
+        history = (check(past) ?? []).map(expenseFromRow);
+      }
       return {
         envelopes: rows.filter((r) => !r.archived_at).map(envelopeFromRow),
         archived: rows.filter((r) => r.archived_at).map(envelopeFromRow),
         expenses: (check(expenses) ?? []).map(expenseFromRow),
+        history,
         income: (check(income) ?? [])[0]?.income ?? 0,
       };
     },
@@ -141,7 +161,14 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
     async insertEnvelope(userId, envelope) {
       const result = await client
         .from("envelopes")
-        .insert({ id: envelope.id, user_id: userId, name: envelope.name, budgeted: envelope.budgeted })
+        .insert({
+          id: envelope.id,
+          user_id: userId,
+          name: envelope.name,
+          budgeted: envelope.budgeted,
+          carry_over: !!envelope.carryOver,
+          carry_from: envelope.carryOver ? (envelope.carryFrom ?? null) : null,
+        })
         .select()
         .single();
       return envelopeFromRow(check(result));
@@ -150,7 +177,13 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
     async updateEnvelope(userId, id, values) {
       const result = await client
         .from("envelopes")
-        .update({ name: values.name, budgeted: values.budgeted })
+        .update({
+          name: values.name,
+          budgeted: values.budgeted,
+          ...(values.carryOver === undefined
+            ? {}
+            : { carry_over: values.carryOver, carry_from: values.carryOver ? (values.carryFrom ?? null) : null }),
+        })
         .eq("user_id", userId)
         .eq("id", id)
         .select()

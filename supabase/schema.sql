@@ -84,3 +84,13 @@ alter table public.envelopes add column if not exists archived_at timestamptz;
 -- Currency label (step V6).
 alter table public.profiles add column if not exists currency text not null default 'TND'
   check (currency ~ '^[A-Z]{3}$');
+
+-- Carry-over (step 5.0): unspent money of earlier months moves into the envelope.
+alter table public.envelopes add column if not exists carry_over boolean not null default false;
+alter table public.envelopes add column if not exists carry_from text;
+
+alter table public.envelopes drop constraint if exists envelopes_carry_check;
+alter table public.envelopes add constraint envelopes_carry_check check (
+  (carry_over = false and carry_from is null)
+  or (carry_over = true and carry_from is not null and carry_from ~ '^\d{4}-(0[1-9]|1[0-2])$')
+);

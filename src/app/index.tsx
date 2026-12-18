@@ -1,9 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Redirect, useRouter } from "expo-router";
+import { Redirect, Stack, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { LanguageSwitch } from "../components/LanguageSwitch";
 import { GradientFill } from "../components/GradientFill";
 import { Icon, UiIconName } from "../components/Icon";
 import { PrimaryButton } from "../components/PrimaryButton";
@@ -20,7 +21,7 @@ import { hasSeenWelcome, markWelcomeSeen } from "../lib/onboarding";
  * on the very first launch, then remembered so sample-data users are not asked again.
  */
 export default function Index() {
-    const { loading, session } = useAuth();
+    const { isConfigured, loading, session } = useAuth();
     const [seen, setSeen] = useState<boolean | null>(null);
 
     useEffect(() => {
@@ -33,9 +34,14 @@ export default function Index() {
         };
     }, []);
 
+    // Signed in: the welcome has done its job, so it never shows again on this phone.
+    useEffect(() => {
+        if (session) void markWelcomeSeen(AsyncStorage);
+    }, [session]);
+
     if (loading || seen === null) return null;
     if (session || seen) return <Redirect href="/envelopes" />;
-    return <Welcome />;
+    return <Welcome syncAvailable={isConfigured} />;
 }
 
 const BULLETS: { icon: UiIconName; key: MessageKey }[] = [
@@ -45,20 +51,26 @@ const BULLETS: { icon: UiIconName; key: MessageKey }[] = [
 ];
 
 /** One short screen that teaches the envelope method, then offers the three ways in. */
-function Welcome() {
+function Welcome({ syncAvailable }: { syncAvailable: boolean }) {
     const c = useTheme();
     const { t } = useT();
     const router = useRouter();
     const insets = useSafeAreaInsets();
 
-    function leave(path: "/login" | "/envelopes", params?: { mode: "signup" }) {
+    // Only choosing the sample data ends the welcome. Opening the sign-in screen and coming back does not,
+    // and signing in ends it for good (see Index).
+    function trySample() {
         void markWelcomeSeen(AsyncStorage);
-        if (path === "/envelopes") router.replace("/envelopes");
-        else router.push({ pathname: "/login", params });
+        router.replace("/envelopes");
+    }
+
+    function openLogin(params?: { mode: "signup" }) {
+        router.push({ pathname: "/login", params });
     }
 
     return (
         <View style={[styles.screen, { backgroundColor: c.bg }]}>
+            <Stack.Screen options={{ headerShown: false }} />
             <View style={styles.bandClip} pointerEvents="none">
                 <View style={styles.band}>
                     <GradientFill stops={[{ offset: 0, color: c.heroA }, { offset: 1, color: c.heroB }]} />
@@ -89,22 +101,32 @@ function Welcome() {
                 </View>
 
                 <View style={styles.actions}>
-                    <PrimaryButton label={t("welcome.create")} onPress={() => leave("/login", { mode: "signup" })} />
-                    <PressableScale
-                        onPress={() => leave("/envelopes")}
-                        style={[styles.secondary, { backgroundColor: c.card, borderColor: c.track }]}
-                        accessibilityRole="button"
-                    >
-                        <Text style={[styles.secondaryText, { color: c.text }]}>{t("welcome.sample")}</Text>
-                    </PressableScale>
+                    {syncAvailable ? (
+                        <>
+                            <PrimaryButton label={t("welcome.create")} onPress={() => openLogin({ mode: "signup" })} />
+                            <PressableScale
+                                onPress={trySample}
+                                style={[styles.secondary, { backgroundColor: c.card, borderColor: c.track }]}
+                                accessibilityRole="button"
+                            >
+                                <Text style={[styles.secondaryText, { color: c.text }]}>{t("welcome.sample")}</Text>
+                            </PressableScale>
+                        </>
+                    ) : (
+                        <PrimaryButton label={t("welcome.sample")} onPress={trySample} />
+                    )}
                 </View>
 
-                <View style={styles.switchRow}>
-                    <Text style={[styles.switchText, { color: c.muted }]}>{t("welcome.haveAccount")}</Text>
-                    <Pressable onPress={() => leave("/login")} accessibilityRole="button">
-                        <Text style={[styles.switchLink, { color: c.accent }]}>{t("welcome.signIn")}</Text>
-                    </Pressable>
-                </View>
+                {syncAvailable ? (
+                    <View style={styles.switchRow}>
+                        <Text style={[styles.switchText, { color: c.muted }]}>{t("welcome.haveAccount")}</Text>
+                        <Pressable onPress={() => openLogin()} accessibilityRole="button">
+                            <Text style={[styles.switchLink, { color: c.accent }]}>{t("welcome.signIn")}</Text>
+                        </Pressable>
+                    </View>
+                ) : null}
+
+                <LanguageSwitch />
             </ScrollView>
         </View>
     );

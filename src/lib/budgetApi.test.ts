@@ -155,7 +155,7 @@ describe("supabaseApi.insertEnvelope", () => {
         });
         const saved = await supabaseApi(client).insertEnvelope("u1", { id: "gifts", name: "Gifts", budgeted: 20000 });
         const insert = of("envelopes")[0].find((c) => c.method === "insert")!;
-        expect(insert.args).toEqual([{ id: "gifts", user_id: "u1", name: "Gifts", budgeted: 20000 }]);
+        expect(insert.args).toEqual([{ id: "gifts", user_id: "u1", name: "Gifts", budgeted: 20000, carry_over: false, carry_from: null }]);
         expect(saved).toEqual({ id: "gifts", name: "Gifts", budgeted: 20000 });
     });
 
@@ -368,5 +368,46 @@ describe("supabaseApi.archiveEnvelope / restoreEnvelope", () => {
         const r = fakeClient({ envelopes: () => ok(null) });
         await supabaseApi(r.client).restoreEnvelope("u1", "fun");
         expect(r.of("envelopes")[0].find((c) => c.method === "update")!.args).toEqual([{ archived_at: null }]);
+    });
+});
+
+describe("step 5.0: carry-over in the API", () => {
+    it("reads the switch from the row, and loads earlier months only for envelopes that carry over", async () => {
+        const rows = [
+            { id: "fun", user_id: "u1", name: "Fun", budgeted: 1, created_at: "x", archived_at: null, carry_over: true, carry_from: "2026-10" },
+            { id: "rent", user_id: "u1", name: "Rent", budgeted: 2, created_at: "x", archived_at: null, carry_over: false, carry_from: null },
+        ];
+        const r = fakeClient({ envelopes: () => ok(rows), expenses: () => ok([]), month_income: () => ok([]) });
+        const loaded = await supabaseApi(r.client).load("u1", "2026-12");
+        expect(loaded.envelopes[0]).toEqual({ id: "fun", name: "Fun", budgeted: 1, carryOver: true, carryFrom: "2026-10" });
+        expect(loaded.envelopes[1]).toEqual({ id: "rent", name: "Rent", budgeted: 2 });
+        const past = r.of("expenses")[1];
+        expect(has(past, "in", "envelope_id", ["fun"])).toBe(true);
+        expect(has(past, "gte", "date", "2026-10-01")).toBe(true);
+        expect(has(past, "lt", "date", "2026-12-01")).toBe(true);
+    });
+
+    it("asks for no history when nothing carries over", async () => {
+        const r = fakeClient({ envelopes: () => ok([]), expenses: () => ok([]), month_income: () => ok([]) });
+        await supabaseApi(r.client).load("u1", "2026-12");
+        expect(r.of("expenses")).toHaveLength(1);
+    });
+
+    it("writes the switch only when the change includes it", async () => {
+        const a = fakeClient({ envelopes: () => ok({ id: "fun", name: "Fun", budgeted: 1 }) });
+        await supabaseApi(a.client).updateEnvelope("u1", "fun", { name: "Fun", budgeted: 1 });
+        expect(a.of("envelopes")[0]!.find((c) => c.method === "update")!.args).toEqual([{ name: "Fun", budgeted: 1 }]);
+
+        const b = fakeClient({ envelopes: () => ok({ id: "fun", name: "Fun", budgeted: 1 }) });
+        await supabaseApi(b.client).updateEnvelope("u1", "fun", { name: "Fun", budgeted: 1, carryOver: true, carryFrom: "2026-12" });
+        expect(b.of("envelopes")[0]!.find((c) => c.method === "update")!.args).toEqual([
+            { name: "Fun", budgeted: 1, carry_over: true, carry_from: "2026-12" },
+        ]);
+
+        const d = fakeClient({ envelopes: () => ok({ id: "fun", name: "Fun", budgeted: 1 }) });
+        await supabaseApi(d.client).updateEnvelope("u1", "fun", { name: "Fun", budgeted: 1, carryOver: false });
+        expect(d.of("envelopes")[0]!.find((c) => c.method === "update")!.args).toEqual([
+            { name: "Fun", budgeted: 1, carry_over: false, carry_from: null },
+        ]);
     });
 });

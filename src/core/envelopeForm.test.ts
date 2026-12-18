@@ -119,3 +119,13 @@ describe("assignmentNote", () => {
         expect(assignmentNote(1000000, list, null, "").text).toBe("250.000 TND available to assign");
     });
 });
+
+describe("carry-over switch in the envelope form", () => {
+    it("is passed through when given and left out when not", () => {
+        expect(validateEnvelopeForm({ name: "Fun", budget: "10", carryOver: true }, [], null)).toEqual({
+            ok: true,
+            values: { name: "Fun", budgeted: 10000, carryOver: true },
+        });
+        expect(validateEnvelopeForm({ name: "Fun", budget: "10" }, [], null)).toEqual({ ok: true, values: { name: "Fun", budgeted: 10000 } });
+    });
+});
