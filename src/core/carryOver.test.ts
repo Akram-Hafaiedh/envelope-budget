@@ -1,4 +1,5 @@
 import { carriedInFor, earliestCarryMonth, withCarryOver } from "./carryOver";
+import { MonthBudget } from "./monthBudgets";
 import { Envelope, Expense, envelopeStatus } from "./envelopes";
 
 const env = (over: Partial<Envelope> = {}): Envelope => ({
@@ -58,6 +59,18 @@ describe("withCarryOver", () => {
         const result = withCarryOver([env(), plain], [], "2026-11");
         expect(result[0]?.carriedIn).toBe(100_000);
         expect(result[1]).toBe(plain);
+    });
+
+    it("uses each past month's own budget when per-month budgets exist (step 5.2)", () => {
+        // October's budget was 50, November's 200 (base is 100). Nothing was spent.
+        // Oct carries 50, Nov carries 50 + 200 = 250 into December.
+        const budgets: MonthBudget[] = [
+            { envelopeId: "fun", month: "2026-10", budgeted: 50_000 },
+            { envelopeId: "fun", month: "2026-11", budgeted: 200_000 },
+        ];
+        expect(withCarryOver([env()], [], "2026-12", budgets)[0]?.carriedIn).toBe(250_000);
+        // Without the rows the old approximation uses the current budget for every month.
+        expect(withCarryOver([env()], [], "2026-12")[0]?.carriedIn).toBe(200_000);
     });
 });
 

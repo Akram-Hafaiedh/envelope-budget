@@ -16,7 +16,7 @@ function fakeClient(handlers: Record<string, (calls: Call[]) => Result>) {
                     get(_t, prop: string) {
                         if (prop === "then") {
                             return (res: (r: Result) => unknown, rej: (e: unknown) => unknown) =>
-                                Promise.resolve(handlers[table](calls)).then(res, rej);
+                                Promise.resolve((handlers[table] ?? (() => ok([])))(calls)).then(res, rej);
                         }
                         return (...args: unknown[]) => {
                             calls.push({ method: prop, args });
@@ -67,6 +67,8 @@ describe("supabaseApi.load", () => {
         expect(has(exp, "gte", "date", "2026-12-01")).toBe(true);
         expect(has(exp, "lt", "date", "2027-01-01")).toBe(true);
         expect(has(inc, "lte", "month", "2026-12")).toBe(true);
+        // "This month only" rows count for their own month and are skipped by later months.
+        expect(has(inc, "or", "month.eq.2026-12,one_month.eq.false")).toBe(true);
         expect(has(inc, "order", "month", { ascending: false })).toBe(true);
         expect(has(inc, "limit", 1)).toBe(true);
     });
@@ -74,6 +76,24 @@ describe("supabaseApi.load", () => {
     it("income is 0 when none was ever set", async () => {
         const { client } = fakeClient({ ...handlers, month_income: () => ok([]) });
         expect((await supabaseApi(client).load("u1", "2026-12")).income).toBe(0);
+    });
+
+    it("loads the per-month budgets up to the viewed month (step 5.2)", async () => {
+        const { client, of } = fakeClient({
+            ...handlers,
+            envelope_budgets: () =>
+                ok([
+                    { user_id: "u1", envelope_id: "rent", month: "2026-10", budgeted: 400000 },
+                    { user_id: "u1", envelope_id: "rent", month: "2027-02", budgeted: 999 },
+                ]),
+        });
+        const loaded = await supabaseApi(client).load("u1", "2026-12");
+        expect(has(of("envelope_budgets")[0], "eq", "user_id", "u1")).toBe(true);
+        expect(has(of("envelope_budgets")[0], "lte", "month", "2026-12")).toBe(true);
+        expect(loaded.budgets).toEqual([
+            { envelopeId: "rent", month: "2026-10", budgeted: 400000 },
+            { envelopeId: "rent", month: "2027-02", budgeted: 999 },
+        ]);
     });
 
     it("turns a database error into an exception with its message", async () => {
@@ -168,15 +188,22 @@ describe("supabaseApi.insertEnvelope", () => {
 });
 
 describe("supabaseApi.updateEnvelope", () => {
-    it("changes only the name and budget of this person's envelope", async () => {
+    it("changes the name on the envelope and saves the budget as a row for that month", async () => {
         const { client, of } = fakeClient({
-            envelopes: () => ok({ id: "fun", user_id: "u1", name: "Fun money", budgeted: 120000, created_at: "x" }),
+            envelopes: () => ok({ id: "fun", user_id: "u1", name: "Fun money", budgeted: 100000, created_at: "x" }),
+            envelope_budgets: () => ok(null),
         });
-        const saved = await supabaseApi(client).updateEnvelope("u1", "fun", { name: "Fun money", budgeted: 120000 });
+        const saved = await supabaseApi(client).updateEnvelope("u1", "fun", { name: "Fun money", budgeted: 120000 }, "2026-11");
         const calls = of("envelopes")[0];
-        expect(calls.find((c) => c.method === "update")!.args).toEqual([{ name: "Fun money", budgeted: 120000 }]);
+        expect(calls.find((c) => c.method === "update")!.args).toEqual([{ name: "Fun money" }]);
         expect(has(calls, "eq", "user_id", "u1")).toBe(true);
         expect(has(calls, "eq", "id", "fun")).toBe(true);
+        const upsert = of("envelope_budgets")[0].find((c) => c.method === "upsert")!;
+        expect(upsert.args).toEqual([
+            { user_id: "u1", envelope_id: "fun", month: "2026-11", budgeted: 120000, one_month: false },
+            { onConflict: "user_id,envelope_id,month" },
+        ]);
+        // The returned envelope carries the budget of that month.
         expect(saved).toEqual({ id: "fun", name: "Fun money", budgeted: 120000 });
     });
 });
@@ -221,7 +248,14 @@ describe("supabaseApi.setIncome", () => {
         const { client, of } = fakeClient({ month_income: () => ok(null) });
         await supabaseApi(client).setIncome("u1", "2026-12", 2000000);
         const upsert = of("month_income")[0].find((c) => c.method === "upsert")!;
-        expect(upsert.args).toEqual([{ user_id: "u1", month: "2026-12", income: 2000000 }, { onConflict: "user_id,month" }]);
+        expect(upsert.args).toEqual([{ user_id: "u1", month: "2026-12", income: 2000000, one_month: false }, { onConflict: "user_id,month" }]);
+    });
+
+    it("marks the row \"this month only\" when asked", async () => {
+        const { client, of } = fakeClient({ month_income: () => ok(null) });
+        await supabaseApi(client).setIncome("u1", "2026-12", 2000000, true);
+        const upsert = of("month_income")[0].find((c) => c.method === "upsert")!;
+        expect((upsert.args[0] as any).one_month).toBe(true);
     });
 
     it("throws when the write is refused", async () => {
@@ -262,12 +296,12 @@ describe("supabaseApi.subscribe", () => {
         return { client, state };
     }
 
-    it("listens to this person's three tables only", () => {
+    it("listens to this person's four tables only", () => {
         const { client, state } = fakeRealtime();
         supabaseApi(client).subscribe("u1", () => {});
         expect(state.names).toEqual(["budget:u1"]);
         expect(state.listeners.map((l) => l.filter)).toEqual(
-            ["envelopes", "expenses", "month_income"].map((table) => ({
+            ["envelopes", "expenses", "month_income", "envelope_budgets"].map((table) => ({
                 event: "*",
                 schema: "public",
                 table,
@@ -281,7 +315,7 @@ describe("supabaseApi.subscribe", () => {
         const onChange = jest.fn();
         supabaseApi(client).subscribe("u1", onChange);
         state.listeners.forEach((l) => l.callback());
-        expect(onChange).toHaveBeenCalledTimes(3);
+        expect(onChange).toHaveBeenCalledTimes(4);
     });
 
     it("ignores the first connection, but asks for a reload when the connection comes back", () => {
@@ -395,19 +429,19 @@ describe("step 5.0: carry-over in the API", () => {
 
     it("writes the switch only when the change includes it", async () => {
         const a = fakeClient({ envelopes: () => ok({ id: "fun", name: "Fun", budgeted: 1 }) });
-        await supabaseApi(a.client).updateEnvelope("u1", "fun", { name: "Fun", budgeted: 1 });
-        expect(a.of("envelopes")[0]!.find((c) => c.method === "update")!.args).toEqual([{ name: "Fun", budgeted: 1 }]);
+        await supabaseApi(a.client).updateEnvelope("u1", "fun", { name: "Fun", budgeted: 1 }, "2026-12");
+        expect(a.of("envelopes")[0]!.find((c) => c.method === "update")!.args).toEqual([{ name: "Fun" }]);
 
         const b = fakeClient({ envelopes: () => ok({ id: "fun", name: "Fun", budgeted: 1 }) });
-        await supabaseApi(b.client).updateEnvelope("u1", "fun", { name: "Fun", budgeted: 1, carryOver: true, carryFrom: "2026-12" });
+        await supabaseApi(b.client).updateEnvelope("u1", "fun", { name: "Fun", budgeted: 1, carryOver: true, carryFrom: "2026-12" }, "2026-12");
         expect(b.of("envelopes")[0]!.find((c) => c.method === "update")!.args).toEqual([
-            { name: "Fun", budgeted: 1, carry_over: true, carry_from: "2026-12" },
+            { name: "Fun", carry_over: true, carry_from: "2026-12" },
         ]);
 
         const d = fakeClient({ envelopes: () => ok({ id: "fun", name: "Fun", budgeted: 1 }) });
-        await supabaseApi(d.client).updateEnvelope("u1", "fun", { name: "Fun", budgeted: 1, carryOver: false });
+        await supabaseApi(d.client).updateEnvelope("u1", "fun", { name: "Fun", budgeted: 1, carryOver: false }, "2026-12");
         expect(d.of("envelopes")[0]!.find((c) => c.method === "update")!.args).toEqual([
-            { name: "Fun", budgeted: 1, carry_over: false, carry_from: null },
+            { name: "Fun", carry_over: false, carry_from: null },
         ]);
     });
 });

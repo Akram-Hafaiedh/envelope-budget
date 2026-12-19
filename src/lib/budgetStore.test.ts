@@ -1,4 +1,5 @@
 import { Envelope, Expense } from "../core/envelopes";
+import { MonthBudget } from "../core/monthBudgets";
 import { BudgetApi, HAS_EXPENSES_MESSAGE } from "./budgetApi";
 import {
   addEnvelope,
@@ -26,7 +27,13 @@ const NOW = new Date(2026, 11, 13, 10, 0); // 13 December 2026, local time
 
 /** An in-memory stand-in for the database, so the store can be tested without Supabase. */
 function fakeApi(overrides: Partial<BudgetApi> = {}) {
-  const db = { envelopes: [] as Envelope[], archived: [] as Envelope[], expenses: [] as Expense[], income: 0 };
+  const db = {
+    envelopes: [] as Envelope[],
+    archived: [] as Envelope[],
+    expenses: [] as Expense[],
+    income: 0,
+    budgets: [] as MonthBudget[],
+  };
   const calls: string[] = [];
   const live = { subscribers: [] as { userId: string; onChange: () => void; stopped: boolean }[] };
   let n = 0;
@@ -42,6 +49,7 @@ function fakeApi(overrides: Partial<BudgetApi> = {}) {
           (e) => e.date < `${month}-01` && [...db.envelopes, ...db.archived].some((x) => x.id === e.envelopeId && x.carryOver),
         ),
         income: db.income,
+        budgets: db.budgets.filter((b) => b.month <= month),
       };
     },
     async seed(userId, _month, envelopes, income) {
@@ -82,23 +90,27 @@ function fakeApi(overrides: Partial<BudgetApi> = {}) {
       db.envelopes.push(envelope);
       return envelope;
     },
-    async updateEnvelope(userId, id, values) {
-      calls.push(`updateEnvelope:${userId}:${id}`);
-      const { carryOver, carryFrom, ...plain } = values;
+    async updateEnvelope(userId, id, values, month) {
+      calls.push(`updateEnvelope:${userId}:${id}:${month}`);
+      const { carryOver, carryFrom, budgeted, oneMonth, ...plain } = values;
       db.envelopes = db.envelopes.map((e) => {
         if (e.id !== id) return e;
         const { carryOver: _o, carryFrom: _f, carriedIn: _c, ...rest } = e;
         return carryOver ? { ...rest, ...plain, carryOver: true, carryFrom } : carryOver === false ? { ...rest, ...plain } : { ...e, ...plain };
       });
-      return db.envelopes.find((e) => e.id === id) as Envelope;
+      // Step 5.2: like the real API, the budget is a row for that month, not a field on the envelope.
+      db.budgets = db.budgets.filter((b) => !(b.envelopeId === id && b.month === month));
+      db.budgets.push({ envelopeId: id, month, budgeted, oneMonth: !!oneMonth });
+      const e = db.envelopes.find((x) => x.id === id) as Envelope;
+      return { ...e, budgeted };
     },
     async deleteEnvelope(userId, id) {
       calls.push(`deleteEnvelope:${userId}:${id}`);
       if (db.expenses.some((e) => e.envelopeId === id)) throw new Error(HAS_EXPENSES_MESSAGE);
       db.envelopes = db.envelopes.filter((e) => e.id !== id);
     },
-    async setIncome(userId, month, income) {
-      calls.push(`setIncome:${userId}:${month}`);
+    async setIncome(userId, month, income, oneMonth) {
+      calls.push(`setIncome:${userId}:${month}:${!!oneMonth}`);
       db.income = income;
     },
     subscribe(userId, onChange) {
@@ -414,7 +426,7 @@ describe("editing envelopes and income: synced mode", () => {
   it("updates an envelope", async () => {
     const { calls } = await signedIn();
     expect(await updateEnvelope("fun", { name: "Fun money", budgeted: 120000 })).toEqual({ ok: true });
-    expect(calls).toContain("updateEnvelope:u1:fun");
+    expect(calls).toContain("updateEnvelope:u1:fun:2026-12");
     expect(getState().envelopes[1]).toEqual({ id: "fun", name: "Fun money", budgeted: 120000 });
   });
 
@@ -449,9 +461,15 @@ describe("editing envelopes and income: synced mode", () => {
   it("sets the income of the current month", async () => {
     const { calls, db } = await signedIn();
     expect(await setIncome(2000000)).toEqual({ ok: true });
-    expect(calls).toContain("setIncome:u1:2026-12");
+    expect(calls).toContain("setIncome:u1:2026-12:false");
     expect(db.income).toBe(2000000);
     expect(getState().income).toBe(2000000);
+  });
+
+  it("passes the \"this month only\" flag to the database", async () => {
+    const { calls } = await signedIn();
+    await setIncome(2000000, { incomeThisMonthOnly: true });
+    expect(calls).toContain("setIncome:u1:2026-12:true");
   });
 
   it("ignores a save that finishes after sign-out", async () => {
@@ -829,5 +847,57 @@ describe("step 5.1: month switcher", () => {
     resetStore();
     await viewMonth("2026-11", NOW);
     expect(getState().month).toBe("2026-12");
+  });
+});
+
+describe("step 5.2: per-month budgets", () => {
+  const signedIn = async () => {
+    const { api, db } = fakeApi();
+    db.envelopes = [{ id: "fun", name: "Fun", budgeted: 100_000 }];
+    await connect(api, "u1", NOW);
+    return { api, db };
+  };
+
+  it("editing the budget saves it for the viewed month only", async () => {
+    const { db } = await signedIn();
+    expect((await updateEnvelope("fun", { name: "Fun", budgeted: 150_000 })).ok).toBe(true);
+    expect(db.budgets).toEqual([{ envelopeId: "fun", month: "2026-12", budgeted: 150_000, oneMonth: false }]);
+    expect(db.envelopes[0]?.budgeted).toBe(100_000); // the base budget stays
+    expect(getState().envelopes[0]?.budgeted).toBe(150_000); // this month shows the new one
+  });
+
+  it("other months keep their own budget: earlier falls back, later inherits", async () => {
+    const { db } = await signedIn();
+    await updateEnvelope("fun", { name: "Fun", budgeted: 150_000 }); // December
+    await viewMonth("2026-11", NOW);
+    expect(getState().envelopes[0]?.budgeted).toBe(100_000); // before the first row: the base budget
+    await viewMonth("2027-01", NOW);
+    expect(getState().envelopes[0]?.budgeted).toBe(150_000); // latest earlier row carries forward
+    db.budgets.push({ envelopeId: "fun", month: "2027-01", budgeted: 80_000 });
+    await refresh(NOW);
+    expect(getState().envelopes[0]?.budgeted).toBe(80_000);
+  });
+
+  it("editing an old month does not change the months after it that have their own row", async () => {
+    const { db } = await signedIn();
+    db.budgets = [
+      { envelopeId: "fun", month: "2026-12", budgeted: 150_000 },
+      { envelopeId: "fun", month: "2027-02", budgeted: 90_000 },
+    ];
+    await viewMonth("2026-11", NOW);
+    await updateEnvelope("fun", { name: "Fun", budgeted: 120_000 }); // November
+    await viewMonth("2027-02", NOW);
+    expect(getState().envelopes[0]?.budgeted).toBe(90_000); // February's own row wins
+    await viewMonth("2027-01", NOW);
+    expect(getState().envelopes[0]?.budgeted).toBe(150_000); // January still falls back to December
+  });
+
+  it("\"this month only\" applies to its month and the next month falls back", async () => {
+    const { db } = await signedIn();
+    await updateEnvelope("fun", { name: "Fun", budgeted: 150_000 }, { budgetThisMonthOnly: true });
+    expect(db.budgets).toEqual([{ envelopeId: "fun", month: "2026-12", budgeted: 150_000, oneMonth: true }]);
+    expect(getState().envelopes[0]?.budgeted).toBe(150_000);
+    await viewMonth("2027-01", NOW);
+    expect(getState().envelopes[0]?.budgeted).toBe(100_000); // the one-month row does not propagate
   });
 });

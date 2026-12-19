@@ -4,6 +4,7 @@ import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-n
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "../components/Icon";
+import { PressableScale } from "../components/PressableScale";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { TopBar } from "../components/TopBar";
 import { monthTitle } from "../core/dates";
@@ -26,9 +27,10 @@ export default function EditIncomeScreen() {
     const { t, lang } = useT();
     const router = useRouter();
     const insets = useSafeAreaInsets();
-    const { envelopes, income, month } = useBudget();
+    const { envelopes, income, month, source } = useBudget();
 
     const [text, setText] = useState(income > 0 ? amountToText(income) : "");
+    const [incomeThisMonthOnly, setIncomeThisMonthOnly] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
 
@@ -53,7 +55,7 @@ export default function EditIncomeScreen() {
         }
         setBusy(true);
         setError(null);
-        const saved = await setIncome(result.income);
+        const saved = await setIncome(result.income, { incomeThisMonthOnly });
         setBusy(false);
         if (!saved.ok) {
             setError(t("common.couldNotSave", { error: localizeError(saved.error) }));
@@ -126,6 +128,36 @@ export default function EditIncomeScreen() {
                     </View>
                 </View>
 
+                {source === "synced" ? (
+                    <View style={styles.scopeBlock}>
+                        <Text style={[styles.label, { color: c.muted, textAlign: "center" }]}>{t("env.budgetScope")}</Text>
+                        <View style={styles.scopeRow}>
+                            {(
+                                [
+                                    [false, t("env.budgetFromNow")],
+                                    [true, t("env.budgetThisMonth")],
+                                ] as const
+                            ).map(([only, label]) => {
+                                const active = incomeThisMonthOnly === only;
+                                return (
+                                    <PressableScale
+                                        key={label}
+                                        onPress={() => setIncomeThisMonthOnly(only)}
+                                        style={[
+                                            styles.scopeChip,
+                                            { backgroundColor: active ? c.accent : c.card, borderColor: active ? c.accent : c.track },
+                                        ]}
+                                        accessibilityRole="button"
+                                        accessibilityState={{ selected: active }}
+                                    >
+                                        <Text style={[styles.scopeChipText, { color: active ? c.onAccent : c.text }]}>{label}</Text>
+                                    </PressableScale>
+                                );
+                            })}
+                        </View>
+                    </View>
+                ) : null}
+
                 <View style={styles.infoRow}>
                     <Icon name="calendar" color={c.muted} size={18} strokeWidth={2} />
                     <Text style={[styles.info, { color: c.muted }]}>
@@ -162,6 +194,10 @@ const styles = StyleSheet.create({
     legendValue: { fontSize: 14, fontFamily: fonts.extrabold, fontVariant: ["tabular-nums"] },
     swatch: { width: 10, height: 10, borderRadius: 3 },
     swatchEmpty: { borderWidth: 1 },
+    scopeBlock: { alignItems: "center", gap: 10 },
+    scopeRow: { flexDirection: "row", gap: 8, alignSelf: "stretch" },
+    scopeChip: { flex: 1, height: 44, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+    scopeChipText: { fontSize: 13, fontFamily: fonts.bold },
     infoRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
     info: { flex: 1, fontSize: 13, lineHeight: 19, fontFamily: fonts.semibold },
     footer: { marginTop: "auto", paddingTop: 8 },

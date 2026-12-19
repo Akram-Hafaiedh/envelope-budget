@@ -81,16 +81,43 @@ export type Database = {
           user_id: string;
           month: string;
           income: number;
+          one_month: boolean;
         };
         Insert: {
           user_id: string;
           month: string;
           income: number;
+          one_month?: boolean;
         };
         Update: {
           user_id?: string;
           month?: string;
           income?: number;
+          one_month?: boolean;
+        };
+        Relationships: [];
+      };
+      envelope_budgets: {
+        Row: {
+          user_id: string;
+          envelope_id: string;
+          month: string;
+          budgeted: number;
+          one_month: boolean;
+        };
+        Insert: {
+          user_id: string;
+          envelope_id: string;
+          month: string;
+          budgeted: number;
+          one_month?: boolean;
+        };
+        Update: {
+          user_id?: string;
+          envelope_id?: string;
+          month?: string;
+          budgeted?: number;
+          one_month?: boolean;
         };
         Relationships: [];
       };

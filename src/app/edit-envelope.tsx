@@ -4,6 +4,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, V
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "../components/Icon";
+import { PressableScale } from "../components/PressableScale";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { TopBar } from "../components/TopBar";
 import {
@@ -14,6 +15,7 @@ import {
     validateEnvelopeForm,
 } from "../core/envelopeForm";
 import { envelopeLook } from "../core/envelopeLook";
+import { monthTitle } from "../core/dates";
 import { toMillimes } from "../core/money";
 import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
@@ -33,12 +35,13 @@ export default function EditEnvelopeScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { id } = useLocalSearchParams<{ id?: string }>();
-    const { envelopes, income } = useBudget();
+    const { envelopes, income, month, source } = useBudget();
     const editing = id ? envelopes.find((e) => e.id === id) : undefined;
 
     const [name, setName] = useState(editing?.name ?? "");
     const [budget, setBudget] = useState(editing ? amountToText(editing.budgeted) : "");
     const [carryOver, setCarryOver] = useState(editing?.carryOver ?? false);
+    const [budgetThisMonthOnly, setBudgetThisMonthOnly] = useState(false);
     const [focus, setFocus] = useState<"name" | "budget" | null>(null);
     const [errors, setErrors] = useState<EnvelopeFormErrors>({});
     const [busy, setBusy] = useState(false);
@@ -59,7 +62,9 @@ export default function EditEnvelopeScreen() {
         }
         setBusy(true);
         setSaveError(null);
-        const saved = editing ? await updateEnvelope(editing.id, result.values) : await addEnvelope(result.values);
+        const saved = editing
+            ? await updateEnvelope(editing.id, result.values, { budgetThisMonthOnly })
+            : await addEnvelope(result.values);
         setBusy(false);
         if (!saved.ok) {
             setSaveError(localizeError(saved.error));
@@ -188,7 +193,9 @@ export default function EditEnvelopeScreen() {
                 </View>
 
                 <View style={styles.group}>
-                    <Text style={[styles.label, { color: c.muted }]}>{t("env.budget")}</Text>
+                    <Text style={[styles.label, { color: c.muted }]}>
+                        {editing ? t("env.budgetFor", { month: monthTitle(month, lang) }) : t("env.budget")}
+                    </Text>
                     <View style={box("budget", !!errors.budget)}>
                         <TextInput
                             style={[styles.input, { color: c.text }, noOutline]}
@@ -219,6 +226,36 @@ export default function EditEnvelopeScreen() {
                         </View>
                     )}
                 </View>
+
+                {editing && source === "synced" ? (
+                    <View style={styles.group}>
+                        <Text style={[styles.label, { color: c.muted }]}>{t("env.budgetScope")}</Text>
+                        <View style={styles.scopeRow}>
+                            {(
+                                [
+                                    [false, t("env.budgetFromNow")],
+                                    [true, t("env.budgetThisMonth")],
+                                ] as const
+                            ).map(([only, label]) => {
+                                const active = budgetThisMonthOnly === only;
+                                return (
+                                    <PressableScale
+                                        key={label}
+                                        onPress={() => setBudgetThisMonthOnly(only)}
+                                        style={[
+                                            styles.scopeChip,
+                                            { backgroundColor: active ? c.accent : c.card, borderColor: active ? c.accent : c.track },
+                                        ]}
+                                        accessibilityRole="button"
+                                        accessibilityState={{ selected: active }}
+                                    >
+                                        <Text style={[styles.scopeChipText, { color: active ? c.onAccent : c.text }]}>{label}</Text>
+                                    </PressableScale>
+                                );
+                            })}
+                        </View>
+                    </View>
+                ) : null}
 
                 <View style={[styles.carryCard, { backgroundColor: c.card, borderColor: c.track }]}>
                     <View style={styles.carryText}>
@@ -296,6 +333,9 @@ const styles = StyleSheet.create({
     helper: { fontSize: 13, fontFamily: fonts.semibold, flex: 1 },
     dot: { width: 7, height: 7, borderRadius: 4 },
     hint: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semibold },
+    scopeRow: { flexDirection: "row", gap: 8 },
+    scopeChip: { flex: 1, height: 44, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+    scopeChipText: { fontSize: 13, fontFamily: fonts.bold },
     carryCard: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 18, borderWidth: 1 },
     carryText: { flex: 1, minWidth: 0, gap: 4 },
     archiveCard: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 18, borderWidth: 1 },

@@ -7,6 +7,7 @@ import { earliestCarryMonth } from "../core/carryOver";
 import type { Envelope, Expense } from "../core/envelopes";
 import type { EnvelopeValues } from "../core/envelopeForm";
 import type { NewExpense } from "../core/expenseForm";
+import type { MonthBudget } from "../core/monthBudgets";
 import { nextMonth } from "../core/months";
 import { envelopeFromRow, expenseFromRow } from "../core/rows";
 import type { Database } from "./supabase";
@@ -22,6 +23,8 @@ export interface LoadedBudget {
   history?: Expense[];
   /** Income of that month, or of the latest earlier month, or 0 when none was ever set. */
   income: number;
+  /** Step 5.2: per-month budgets up to and including that month. The latest row per envelope wins. */
+  budgets?: MonthBudget[];
 }
 
 export interface BudgetApi {
@@ -32,17 +35,28 @@ export interface BudgetApi {
   /** Step V4. Changes an expense; a different envelopeId moves it. */
   updateExpense(userId: string, id: string, values: NewExpense): Promise<Expense>;
   deleteExpense(userId: string, id: string): Promise<void>;
-  /** Step 4.3. `id` is chosen by the app. Fails when the person already has an envelope with this id. */
+  /**
+   * Step 4.3 + 5.2. `id` is chosen by the app. Fails when the person already has an envelope with this id.
+   * The budget is saved as the budget of `month` only; other months keep theirs.
+   */
   insertEnvelope(userId: string, envelope: Envelope): Promise<Envelope>;
-  /** `carryFrom` is only used when `values.carryOver` is set: the month the switch was turned on (null turns it off). */
-  updateEnvelope(userId: string, id: string, values: EnvelopeValues & { carryFrom?: string | null }): Promise<Envelope>;
+  /**
+   * `carryFrom` is only used when `values.carryOver` is set: the month the switch was turned on (null turns it off).
+   * `oneMonth` marks the budget row as "this month only". `month` gets the budget.
+   */
+  updateEnvelope(
+    userId: string,
+    id: string,
+    values: EnvelopeValues & { carryFrom?: string | null; oneMonth?: boolean },
+    month: string,
+  ): Promise<Envelope>;
   /** Refuses (throws HAS_EXPENSES_MESSAGE) when the envelope has any expense, in any month. */
   deleteEnvelope(userId: string, id: string): Promise<void>;
   /** Step V4. Hides the envelope; its expenses stay. */
   archiveEnvelope(userId: string, id: string): Promise<void>;
   restoreEnvelope(userId: string, id: string): Promise<void>;
-  /** Sets the income of one month, replacing what was there. */
-  setIncome(userId: string, month: string, income: number): Promise<void>;
+  /** Sets the income of one month, replacing what was there. `oneMonth` marks it "this month only". */
+  setIncome(userId: string, month: string, income: number, oneMonth?: boolean): Promise<void>;
   /**
    * Step 4.4. Calls `onChange` whenever this person's envelopes, expenses or income change in the database
    * (from any device, this one included), and after the connection came back. Returns the function that stops listening.
@@ -50,7 +64,7 @@ export interface BudgetApi {
   subscribe(userId: string, onChange: () => void): () => void;
 }
 
-const LIVE_TABLES = ["envelopes", "expenses", "month_income"] as const;
+const LIVE_TABLES = ["envelopes", "expenses", "month_income", "envelope_budgets"] as const;
 
 export const HAS_EXPENSES_MESSAGE = "This envelope has expenses. Set its budget to 0 instead of deleting it.";
 
@@ -62,7 +76,7 @@ function check<T>(result: { data: T | null; error: { message: string } | null })
 export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
   return {
     async load(userId, month) {
-      const [envelopes, expenses, income] = await Promise.all([
+      const [envelopes, expenses, income, budgets] = await Promise.all([
         client.from("envelopes").select("*").eq("user_id", userId).order("created_at", { ascending: true }),
         client
           .from("expenses")
@@ -77,8 +91,11 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
           .select("*")
           .eq("user_id", userId)
           .lte("month", month)
+          // A "this month only" row counts for its own month and is invisible to later months.
+          .or(`month.eq.${month},one_month.eq.false`)
           .order("month", { ascending: false })
           .limit(1),
+        client.from("envelope_budgets").select("*").eq("user_id", userId).lte("month", month),
       ]);
       const rows = check(envelopes) ?? [];
       const all = rows.map(envelopeFromRow);
@@ -102,6 +119,12 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
         expenses: (check(expenses) ?? []).map(expenseFromRow),
         history,
         income: (check(income) ?? [])[0]?.income ?? 0,
+        budgets: (check(budgets) ?? []).map((b) => ({
+          envelopeId: b.envelope_id,
+          month: b.month,
+          budgeted: b.budgeted,
+          oneMonth: b.one_month,
+        })),
       };
     },
 
@@ -174,12 +197,11 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
       return envelopeFromRow(check(result));
     },
 
-    async updateEnvelope(userId, id, values) {
+    async updateEnvelope(userId, id, values, month) {
       const result = await client
         .from("envelopes")
         .update({
           name: values.name,
-          budgeted: values.budgeted,
           ...(values.carryOver === undefined
             ? {}
             : { carry_over: values.carryOver, carry_from: values.carryOver ? (values.carryFrom ?? null) : null }),
@@ -188,7 +210,16 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
         .eq("id", id)
         .select()
         .single();
-      return envelopeFromRow(check(result));
+      // Step 5.2: the budget belongs to the month being looked at, not to the envelope itself.
+      check(
+        await client
+          .from("envelope_budgets")
+          .upsert(
+            { user_id: userId, envelope_id: id, month, budgeted: values.budgeted, one_month: !!values.oneMonth },
+            { onConflict: "user_id,envelope_id,month" },
+          ),
+      );
+      return { ...envelopeFromRow(check(result)), budgeted: values.budgeted };
     },
 
     async deleteEnvelope(userId, id) {
@@ -217,8 +248,12 @@ export function supabaseApi(client: SupabaseClient<Database>): BudgetApi {
       check(await client.from("envelopes").update({ archived_at: null }).eq("user_id", userId).eq("id", id));
     },
 
-    async setIncome(userId, month, income) {
-      check(await client.from("month_income").upsert({ user_id: userId, month, income }, { onConflict: "user_id,month" }));
+    async setIncome(userId, month, income, oneMonth) {
+      check(
+        await client
+          .from("month_income")
+          .upsert({ user_id: userId, month, income, one_month: !!oneMonth }, { onConflict: "user_id,month" }),
+      );
     },
 
     subscribe(userId, onChange) {
