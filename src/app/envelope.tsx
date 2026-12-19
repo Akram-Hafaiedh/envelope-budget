@@ -89,6 +89,9 @@ export default function EnvelopeScreen() {
                         <View style={styles.leftRow}>
                             <Text
                                 style={[styles.left, { color: over ? c.over : c.text }]}
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                                minimumFontScale={0.45}
                                 accessibilityLabel={over ? t("status.overBudget", { amount: money.format(-status.remaining) }) : t("status.left", { amount: money.format(status.remaining) })}
                             >
                                 {money.plain(Math.abs(status.remaining))}
@@ -181,7 +184,7 @@ function Figure({ label, value }: { label: string; value: string }) {
     return (
         <View style={[styles.figure, { backgroundColor: c.bg }]}>
             <Text style={[styles.figureLabel, { color: c.muted }]}>{label}</Text>
-            <Text style={[styles.figureValue, { color: c.text }]}>{value}</Text>
+            <Text style={[styles.figureValue, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{value}</Text>
         </View>
     );
 }
@@ -198,7 +201,7 @@ const styles = StyleSheet.create({
     name: { fontSize: 22, lineHeight: 26, fontFamily: fonts.extrabold, letterSpacing: -0.2 },
     leftBlock: { gap: 10 },
     leftRow: { flexDirection: "row", alignItems: "baseline", gap: 8 },
-    left: { fontSize: 40, lineHeight: 48, fontFamily: fonts.extrabold, letterSpacing: -1.2, fontVariant: ["tabular-nums"] },
+    left: { fontSize: 40, lineHeight: 48, fontFamily: fonts.extrabold, letterSpacing: -1.2, fontVariant: ["tabular-nums"], flexShrink: 1 },
     leftUnit: { fontSize: 15, fontFamily: fonts.bold },
     tiles: { flexDirection: "row", gap: 10 },
     figure: { flex: 1, minWidth: 0, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12, gap: 2 },

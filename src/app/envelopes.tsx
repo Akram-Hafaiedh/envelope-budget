@@ -157,7 +157,13 @@ export default function EnvelopesScreen() {
                     <View style={styles.heroTop}>
                         <Text style={styles.heroLabel}>{t("home.leftToSpend")}</Text>
                         <View style={styles.heroAmountRow}>
-                            <Text style={styles.heroAmount} accessibilityLabel={t("home.leftToSpendA11y", { amount: money.format(sum.remaining) })}>
+                            <Text
+                                style={styles.heroAmount}
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                                minimumFontScale={0.45}
+                                accessibilityLabel={t("home.leftToSpendA11y", { amount: money.format(sum.remaining) })}
+                            >
                                 {money.plain(sum.remaining)}
                             </Text>
                             <Text style={styles.heroUnit}>{money.code}</Text>
@@ -166,8 +172,8 @@ export default function EnvelopesScreen() {
                     <View style={styles.heroBarBlock}>
                         <HeroBar percent={spentPercent} fill="#FFFFFF" track="rgba(255,255,255,0.2)" />
                         <View style={styles.heroBarLabels}>
-                            <Text style={styles.heroSmall}>{t("home.spentOf", { amount: money.plain(sum.spent) })}</Text>
-                            <Text style={styles.heroSmall}>{t("home.ofBudgeted", { amount: money.plain(sum.budgeted) })}</Text>
+                            <Text style={styles.heroSmall} numberOfLines={1}>{t("home.spentOf", { amount: money.plain(sum.spent) })}</Text>
+                            <Text style={styles.heroSmall} numberOfLines={1}>{t("home.ofBudgeted", { amount: money.plain(sum.budgeted) })}</Text>
                         </View>
                     </View>
                     <View style={styles.tiles}>
@@ -182,7 +188,7 @@ export default function EnvelopesScreen() {
                                 <Text style={styles.tileLabel}>{t("home.income")}</Text>
                                 <Icon name="chevron" color={WHITE_SOFT} size={13} strokeWidth={2.6} />
                             </View>
-                            <Text style={styles.tileValue}>{money.plain(income)}</Text>
+                            <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{money.plain(income)}</Text>
                         </PressableScale>
                         <PressableScale
                             haptic
@@ -195,11 +201,11 @@ export default function EnvelopesScreen() {
                                 <Text style={styles.tileLabel}>{free < 0 ? t("home.overAssigned") : t("home.unassigned")}</Text>
                                 <Icon name="info" color={WHITE_SOFT} size={12} strokeWidth={2.4} />
                             </View>
-                            <Text style={styles.tileValue}>{money.plain(Math.abs(free))}</Text>
+                            <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{money.plain(Math.abs(free))}</Text>
                         </PressableScale>
                         <View style={styles.tile}>
                             <Text style={styles.tileLabel}>{t("home.daysLeft")}</Text>
-                            <Text style={styles.tileValue}>{daysLeftInMonth(today)}</Text>
+                            <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{daysLeftInMonth(today)}</Text>
                         </View>
                     </View>
                 </View>
@@ -409,7 +415,7 @@ const styles = StyleSheet.create({
     heroTop: { gap: 4 },
     heroLabel: { fontSize: 13, fontFamily: fonts.semibold, color: WHITE_SOFT },
     heroAmountRow: { flexDirection: "row", alignItems: "baseline", gap: 8 },
-    heroAmount: { fontSize: 46, lineHeight: 54, fontFamily: fonts.extrabold, letterSpacing: -1.4, color: "#FFFFFF", fontVariant: ["tabular-nums"] },
+    heroAmount: { fontSize: 46, lineHeight: 54, fontFamily: fonts.extrabold, letterSpacing: -1.4, color: "#FFFFFF", fontVariant: ["tabular-nums"], flexShrink: 1 },
     heroUnit: { fontSize: 16, fontFamily: fonts.bold, color: WHITE_SOFT },
     heroBarBlock: { gap: 8 },
     heroBarLabels: { flexDirection: "row", justifyContent: "space-between" },
