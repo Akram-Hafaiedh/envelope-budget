@@ -20,3 +20,23 @@ export async function changePassword(current: string, next: string): Promise<{ e
     const { error } = await supabase.auth.updateUser({ password: next });
     return { error: error?.message ?? null };
 }
+
+/**
+ * Permanently deletes the signed-in account and all of its data (envelopes, expenses, budgets).
+ * Asks Supabase to check the password first, like changePassword, so a phone left unlocked
+ * cannot be used to destroy the account. The database function only deletes the caller's own row.
+ */
+export async function deleteAccount(password: string): Promise<{ error: string | null }> {
+    const supabase = getSupabase();
+    if (!supabase) return { error: "Supabase is not configured" };
+
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    const email = userData.user?.email;
+    if (userError || !email) return { error: "Sign in again to change your password" };
+
+    const check = await supabase.auth.signInWithPassword({ email, password });
+    if (check.error) return { error: "Your current password is not correct" };
+
+    const { error } = await supabase.rpc("delete_own_account");
+    return { error: error?.message ?? null };
+}

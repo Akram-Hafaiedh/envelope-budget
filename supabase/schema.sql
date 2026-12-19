@@ -120,3 +120,19 @@ create policy "envelope_budgets_owner"
   with check (auth.uid() = user_id);
 
 alter publication supabase_realtime add table public.envelope_budgets;
+
+-- Account deletion (App Store requirement): the app calls rpc("delete_own_account"). The function
+-- deletes auth.uid()'s own auth.users row; every user table cascades on that delete.
+create or replace function public.delete_own_account()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+
+revoke all on function public.delete_own_account() from public, anon;
+grant execute on function public.delete_own_account() to authenticated;

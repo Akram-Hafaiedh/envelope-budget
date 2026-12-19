@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Icon, UiIconName } from "../components/Icon";
 import { PressableScale } from "../components/PressableScale";
 import { PrimaryButton } from "../components/PrimaryButton";
@@ -16,6 +17,7 @@ import { useMoney } from "../hooks/useMoney";
 import { useProfile } from "../hooks/useProfile";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { saveProfile } from "../lib/profileStore";
+import { deleteAccount } from "../lib/account";
 
 /** Removes the browser's focus outline on web. Has no effect on the phone. */
 const noOutline = Platform.select({ web: { outlineStyle: "none" } }) as object | undefined;
@@ -42,6 +44,8 @@ export default function ProfileScreen() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [themeError, setThemeError] = useState<string | null>(null);
+    const [deleteOpen, setDeleteOpen] = useState(false);
+    const [deletePassword, setDeletePassword] = useState("");
 
     function back() {
         if (router.canGoBack()) router.back();
@@ -74,6 +78,21 @@ export default function ProfileScreen() {
     }
 
     async function leave() {
+        await signOut();
+        router.replace("/envelopes");
+    }
+
+    async function removeAccount() {
+        setBusy(true);
+        setError(null);
+        const result = await deleteAccount(deletePassword);
+        setBusy(false);
+        if (result.error) {
+            setDeleteOpen(false);
+            setDeletePassword("");
+            setError(localizeError(result.error, lang));
+            return;
+        }
         await signOut();
         router.replace("/envelopes");
     }
@@ -253,10 +272,27 @@ export default function ProfileScreen() {
                             <PressableScale onPress={leave} style={styles.signOut} accessibilityRole="button">
                                 <Text style={[styles.signOutText, { color: c.over }]}>{t("profile.signOut")}</Text>
                             </PressableScale>
+                            <PressableScale onPress={() => setDeleteOpen(true)} style={styles.signOut} accessibilityRole="button">
+                                <Text style={[styles.signOutText, { color: c.over }]}>{t("profile.deleteAccount")}</Text>
+                            </PressableScale>
                         </View>
                     </>
                 )}
             </ScrollView>
+
+            <ConfirmDialog
+                visible={deleteOpen}
+                title={t("profile.deleteAccount")}
+                message={t("profile.deleteAccountInfo")}
+                confirmLabel={t("common.delete")}
+                busy={busy}
+                password={{ value: deletePassword, onChange: setDeletePassword, placeholder: t("profile.deletePassword") }}
+                onConfirm={removeAccount}
+                onCancel={() => {
+                    setDeleteOpen(false);
+                    setDeletePassword("");
+                }}
+            />
         </View>
     );
 }

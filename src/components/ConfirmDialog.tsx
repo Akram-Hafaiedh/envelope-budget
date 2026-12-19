@@ -1,4 +1,4 @@
-import { Modal, StyleSheet, Text, View } from "react-native";
+import { Modal, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useT } from "../hooks/useT";
 import { fonts, useTheme } from "../hooks/useTheme";
@@ -21,6 +21,7 @@ export function ConfirmDialog({
     onCancel,
     busy = false,
     destructive = true,
+    password,
 }: {
     visible: boolean;
     title: string;
@@ -31,6 +32,8 @@ export function ConfirmDialog({
     onCancel: () => void;
     busy?: boolean;
     destructive?: boolean;
+    /** When set, a password field appears and confirm stays disabled until it is filled. */
+    password?: { value: string; onChange: (value: string) => void; placeholder: string };
 }) {
     const c = useTheme();
     const { t } = useT();
@@ -43,6 +46,22 @@ export function ConfirmDialog({
                     <CloseBadge onPress={onCancel} disabled={busy} style={styles.closeButton} />
                     <Text style={[styles.title, { color: c.text }]}>{title}</Text>
                     <Text style={[styles.message, { color: c.muted }]}>{message}</Text>
+                    {password ? (
+                        <TextInput
+                            style={[styles.input, { backgroundColor: c.track, color: c.text }]}
+                            value={password.value}
+                            onChangeText={password.onChange}
+                            placeholder={password.placeholder}
+                            placeholderTextColor={c.muted}
+                            secureTextEntry
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            onSubmitEditing={() => {
+                                if (!busy && password.value.length > 0) onConfirm();
+                            }}
+                            accessibilityLabel={password.placeholder}
+                        />
+                    ) : null}
                     <View style={styles.buttons}>
                         <PressableScale
                             onPress={onCancel}
@@ -54,7 +73,7 @@ export function ConfirmDialog({
                         </PressableScale>
                         <PressableScale
                             onPress={onConfirm}
-                            disabled={busy}
+                            disabled={busy || (password !== undefined && password.value.length === 0)}
                             style={[
                                 styles.button,
                                 { backgroundColor: destructive ? c.over : c.accent },
@@ -95,6 +114,7 @@ const styles = StyleSheet.create({
     },
     title: { fontSize: 17, fontFamily: fonts.extrabold },
     message: { fontSize: 13, lineHeight: 19, fontFamily: fonts.semibold },
+    input: { height: 48, borderRadius: 12, paddingHorizontal: 14, fontSize: 15, fontFamily: fonts.bold, marginTop: 4 },
     buttons: { flexDirection: "row", gap: 10, marginTop: 12 },
     button: { flex: 1, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center" },
     buttonText: { fontSize: 14, fontFamily: fonts.extrabold },
