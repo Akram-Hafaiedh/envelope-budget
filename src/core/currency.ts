@@ -4,6 +4,8 @@
 // A currency with 2 decimals simply shows and accepts two of those three. Picking another currency only
 // changes the label and the decimals: it never converts anything.
 
+import { activeNumberFormat } from "./numberFormat";
+
 export type Currency = { code: string; name: string; decimals: 2 | 3 };
 
 export const CURRENCIES: readonly Currency[] = [
@@ -48,12 +50,19 @@ export function currencyCode(): string {
     return active.code;
 }
 
-/** "450 or 12.500", "450 or 12.50": examples for error messages. */
-export function exampleAmounts(): string {
-    return active.decimals === 3 ? "450 or 12.500" : "450 or 12.50";
+/** The decimal separator of the active number format, for the examples in error messages. */
+function decimalSeparator(): string {
+    return activeNumberFormat().decimal;
 }
 
-/** "1800 or 1800.500", "1800 or 1800.50": bigger examples for the income field. */
+/** "450 or 12.500", "450 or 12,50": examples for error messages, in the current language's separator. */
+export function exampleAmounts(): string {
+    const sep = decimalSeparator();
+    return active.decimals === 3 ? `450 or 12${sep}500` : `450 or 12${sep}50`;
+}
+
+/** "1800 or 1800.500", "1800 or 1800,50": bigger examples for the income field. */
 export function incomeExampleAmounts(): string {
-    return active.decimals === 3 ? "1800 or 1800.500" : "1800 or 1800.50";
+    const sep = decimalSeparator();
+    return active.decimals === 3 ? `1800 or 1800${sep}500` : `1800 or 1800${sep}50`;
 }

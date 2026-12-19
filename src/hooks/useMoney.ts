@@ -1,14 +1,15 @@
 import { useMemo } from "react";
 
 import { formatMoney, formatPlain } from "../core/money";
+import { useNumberFormat } from "./useNumberFormat";
 import { useProfile } from "./useProfile";
 
 export type Money = {
     /** "TND", "EUR": the code shown next to amounts. */
     code: string;
-    /** 12500 -> "12.500" (TND) or "12.50" (EUR). */
+    /** 12500 -> "12.5" (TND) or "12.50" (EUR). */
     plain: (millimes: number) => string;
-    /** 12500 -> "12,500 TND" or "12,50 EUR". */
+    /** 12500 -> "12.5 TND" or "12,50 EUR". */
     format: (millimes: number) => string;
 };
 
@@ -19,14 +20,15 @@ export type Money = {
  */
 export function useMoney(): Money {
     const { currency } = useProfile();
-    // The currency is passed in explicitly, so the code and the amounts always come from the same value.
-    // New functions for each currency, on purpose: the compiler caches by function identity.
+    const { format: numberFormat } = useNumberFormat();
+    // The currency and the number format are passed in explicitly, so the text always comes from the same values.
+    // New functions for each change, on purpose: the compiler caches by function identity.
     return useMemo(
         () => ({
             code: currency,
-            plain: (millimes: number) => formatPlain(millimes, currency),
-            format: (millimes: number) => formatMoney(millimes, currency),
+            plain: (millimes: number) => formatPlain(millimes, currency, numberFormat),
+            format: (millimes: number) => formatMoney(millimes, currency, numberFormat),
         }),
-        [currency],
+        [currency, numberFormat],
     );
 }

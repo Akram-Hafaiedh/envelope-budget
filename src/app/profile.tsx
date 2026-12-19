@@ -12,6 +12,7 @@ import { initialOf, shownName, ThemePreference, validateDisplayName } from "../c
 import { signOut, useAuth } from "../hooks/useAuth";
 import { findLanguage, localizeError, MessageKey } from "../i18n";
 import { useLanguage, useT } from "../hooks/useT";
+import { useMoney } from "../hooks/useMoney";
 import { useProfile } from "../hooks/useProfile";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { saveProfile } from "../lib/profileStore";
@@ -32,6 +33,7 @@ export default function ProfileScreen() {
     const { session } = useAuth();
     const { t, lang } = useT();
     const language = useLanguage();
+    const { plain: plainMoney } = useMoney();
     const profile = useProfile();
     const email = session?.user.email ?? "";
 
@@ -225,6 +227,20 @@ export default function ProfileScreen() {
                                     <View style={styles.change}>
                                         <Text style={[styles.rowValue, { color: c.muted }]}>
                                             {language.preference === "system" ? t("language.system") : findLanguage(language.preference).name}
+                                        </Text>
+                                        <Icon name="chevron" color={c.muted} size={16} strokeWidth={2.4} />
+                                    </View>
+                                </PressableScale>
+                                <PressableScale
+                                    onPress={() => router.push("/number-format")}
+                                    style={[styles.row, styles.rowBorder, { borderTopColor: c.track }]}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={t("profile.changeNumberFormat")}
+                                >
+                                    <Text style={[styles.rowLabel, { color: c.text }]}>{t("profile.numberFormat")}</Text>
+                                    <View style={styles.change}>
+                                        <Text style={[styles.rowValue, { color: c.muted }]} numberOfLines={1}>
+                                            {plainMoney(1234567)}
                                         </Text>
                                         <Icon name="chevron" color={c.muted} size={16} strokeWidth={2.4} />
                                     </View>

@@ -12,6 +12,7 @@ import { useEffect } from "react";
 import { useProfile } from "../hooks/useProfile";
 import { useLanguage } from "../hooks/useT";
 import { hydrateLanguage } from "../lib/languageStore";
+import { hydrateNumberFormat } from "../lib/numberFormatStore";
 import { hydrateProfile } from "../lib/profileStore";
 import { ensureSync } from "../lib/sync";
 
@@ -24,6 +25,7 @@ export default function RootLayout() {
         // Read the saved theme before the first screen, so a person who chose dark never sees a light flash.
         void hydrateProfile(AsyncStorage);
         void hydrateLanguage(AsyncStorage);
+        void hydrateNumberFormat(AsyncStorage);
         ensureSync();
     }, []);
 

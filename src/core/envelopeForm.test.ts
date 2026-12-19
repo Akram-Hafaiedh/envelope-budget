@@ -82,7 +82,7 @@ describe("envelopeIdFor", () => {
 describe("amountToText", () => {
     it("writes millimes in a form the money parser reads back", () => {
         for (const m of [0, 5, 12500, 450000, 1234567]) expect(toMillimes(amountToText(m))).toBe(m);
-        expect(amountToText(450000)).toBe("450.000");
+        expect(amountToText(450000)).toBe("450");
     });
 });
 
@@ -94,29 +94,29 @@ describe("assignmentNote", () => {
 
     it("shows what is left after a new envelope", () => {
         expect(assignmentNote(1000000, list, null, "40")).toEqual({
-            text: "210.000 TND left to assign from your income",
+            text: "210 TND left to assign from your income",
             over: false,
         });
     });
 
     it("shows how an edit changes the budget", () => {
         expect(assignmentNote(1000000, list, "food", "350")).toEqual({
-            text: "50.000 more than now. 200.000 TND left to assign.",
+            text: "50 more than now. 200 TND left to assign.",
             over: false,
         });
-        expect(assignmentNote(1000000, list, "food", "250").text).toBe("50.000 less than now. 300.000 TND left to assign.");
+        expect(assignmentNote(1000000, list, "food", "250").text).toBe("50 less than now. 300 TND left to assign.");
     });
 
     it("does not count the edited envelope twice when the budget is unchanged", () => {
-        expect(assignmentNote(1000000, list, "food", "300.000").text).toBe("250.000 TND left to assign from your income");
+        expect(assignmentNote(1000000, list, "food", "300").text).toBe("250 TND left to assign from your income");
     });
 
     it("warns when the envelopes would add up to more than the income", () => {
-        expect(assignmentNote(1000000, list, null, "300")).toEqual({ text: "50.000 TND more than your income", over: true });
+        expect(assignmentNote(1000000, list, null, "300")).toEqual({ text: "50 TND more than your income", over: true });
     });
 
     it("shows what is available while the field is empty", () => {
-        expect(assignmentNote(1000000, list, null, "").text).toBe("250.000 TND available to assign");
+        expect(assignmentNote(1000000, list, null, "").text).toBe("250 TND available to assign");
     });
 });
 

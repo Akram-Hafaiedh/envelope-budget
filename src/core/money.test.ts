@@ -1,3 +1,5 @@
+import { setActiveLang } from "../i18n";
+import { LANG_FORMATS } from "./numberFormat";
 import { setActiveCurrency } from "./currency";
 import { amountToText } from "./envelopeForm";
 import { add, formatMoney, formatPlain, formatTND, subtract, sum, toMillimes } from "./money";
@@ -13,11 +15,15 @@ describe("toMillimes", () => {
         ["  4.200 ", 4200],
         ["-3.2", -3200],
         ["+7", 7000],
+        ["1,000.50", 1000500], // en grouping: comma is thousands, dot is decimal
+        ["1.000,50", 1000500], // fr grouping: dot is thousands, comma is decimal
+        ["1 000,50", 1000500], // space grouping
+        ["1 000,50", 1000500], // no-break space grouping
     ])("parses %j as %i", (input, expected) => {
         expect(toMillimes(input)).toBe(expected);
     });
 
-    it.each(["", "   ", "abc", "1.2345", "1.2.3", "12 TND", ".", "-", "1,000.50"])(
+    it.each(["", "   ", "abc", "1.2345", "1.2.3", "12 TND", ".", "-", "1,2,3", "1 2 3,4,5"])(
         "rejects %j",
         (input) => {
             expect(() => toMillimes(input)).toThrow();
@@ -66,29 +72,35 @@ describe("add / subtract / sum", () => {
 });
 
 describe("formatPlain", () => {
-    it("shows 3 decimals with a dot and no unit", () => {
-        expect(formatPlain(311000)).toBe("311.000");
-        expect(formatPlain(12500)).toBe("12.500");
-        expect(formatPlain(5)).toBe("0.005");
+    it("groups the whole part, trims trailing zeros on 3-decimal currencies, and uses the language's decimal separator", () => {
+        expect(formatPlain(311000)).toBe("311"); // 311.000 trims to "311"
+        expect(formatPlain(12500)).toBe("12.5"); // 12.500 trims to "12.5"
+        expect(formatPlain(12550)).toBe("12.55"); // 12.550 trims one zero
+        expect(formatPlain(5)).toBe("0.005"); // nothing to trim
+        expect(formatPlain(1234567)).toBe("1,234.567"); // en grouping
+        expect(formatPlain(1234567, undefined, LANG_FORMATS.fr)).toBe("1 234,567"); // custom format wins over the default; the space is a no-break space
     });
 
     it("keeps the minus sign", () => {
-        expect(formatPlain(-12000)).toBe("-12.000");
+        expect(formatPlain(-12000)).toBe("-12");
+        expect(formatPlain(-1234567, undefined, LANG_FORMATS.fr)).toBe("-1 234,567");
     });
 });
 
 describe("another currency (step V6)", () => {
     afterEach(() => setActiveCurrency("TND"));
 
-    it("TND keeps 3 decimals", () => {
-        expect(formatMoney(12500)).toBe("12,500 TND");
-        expect(formatPlain(311000)).toBe("311.000");
-        expect(amountToText(450000)).toBe("450.000");
+    it("TND keeps 3 decimals of precision but trims trailing zeros when showing", () => {
+        expect(formatMoney(12500)).toBe("12.5 TND");
+        expect(formatMoney(12550)).toBe("12.55 TND");
+        expect(formatMoney(5)).toBe("0.005 TND");
+        expect(formatPlain(311000)).toBe("311");
+        expect(amountToText(450000)).toBe("450");
     });
 
     it("EUR shows 2 decimals, rounding the third half away from zero", () => {
         setActiveCurrency("EUR");
-        expect(formatMoney(12500)).toBe("12,50 EUR");
+        expect(formatMoney(12500)).toBe("12.50 EUR");
         expect(formatPlain(311000)).toBe("311.00");
         expect(formatPlain(12505)).toBe("12.51");
         expect(formatPlain(12504)).toBe("12.50");
@@ -106,8 +118,24 @@ describe("another currency (step V6)", () => {
 
     it("LYD has 3 decimals like TND, and an unknown code falls back to TND", () => {
         setActiveCurrency("LYD");
-        expect(formatMoney(12500)).toBe("12,500 LYD");
+        expect(formatMoney(12500)).toBe("12.5 LYD");
         setActiveCurrency("???");
-        expect(formatMoney(12500)).toBe("12,500 TND");
+        expect(formatMoney(12500)).toBe("12.5 TND");
+    });
+});
+
+describe("money in French (step V7 separators)", () => {
+    beforeEach(() => setActiveLang("fr"));
+    afterEach(() => setActiveLang("en"));
+
+    it("uses a space for thousands and a comma for decimals", () => {
+        expect(formatPlain(1234567)).toBe("1 234,567");
+        expect(formatMoney(1234567)).toBe("1 234,567 TND");
+        expect(formatMoney(12500)).toBe("12,5 TND");
+    });
+
+    it("reads grouped input back the same way", () => {
+        expect(toMillimes("1 234,567")).toBe(1234567);
+        expect(toMillimes(amountToText(1234567))).toBe(1234567);
     });
 });

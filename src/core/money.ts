@@ -2,8 +2,23 @@
 // Pure TypeScript: no React, no Expo, no floats.
 
 import { activeCurrency, Currency, findCurrency } from "./currency";
+import { activeNumberFormat, NumberFormat } from "./numberFormat";
 
 const INPUT_RE = /^([+-])?(\d*)(?:[.,](\d{1,3}))?$/;
+
+/** "1,234" or "1 234": the whole part with `group` as the separator every three digits. */
+function groupWhole(whole: number, group: string): string {
+    const digits = String(whole);
+    let out = "";
+    for (let i = 0; i < digits.length; i++) {
+        if (i > 0 && (digits.length - i) % 3 === 0) out += group;
+        out += digits[i];
+    }
+    return out;
+}
+
+/** Spaces and apostrophes are never part of an amount: they are either thousands separators or stray typing. */
+const UNGROUP_RE = /[\s\u00A0\u202F']/g;
 
 function assertMillimes(value: number): void {
     if (!Number.isSafeInteger(value)) {
@@ -11,9 +26,15 @@ function assertMillimes(value: number): void {
     }
 }
 
-/** "12.500" | "12,5" | "12" | "-3.2" -> integer millimes. Throws on invalid input, or on more decimals than the currency has. */
+/** "12.500" | "12,5" | "12" | "-3.2" | "1 200,50" -> integer millimes. Throws on invalid input, or on more decimals than the currency has. */
 export function toMillimes(input: string): number {
-    const text = input.trim();
+    let text = input.trim().replace(UNGROUP_RE, "");
+    // Both separators present: the rightmost one is the decimal point, the other was grouping ("1,200.50", "1.200,50").
+    const lastDot = text.lastIndexOf(".");
+    const lastComma = text.lastIndexOf(",");
+    if (lastDot !== -1 && lastComma !== -1) {
+        text = text.split(lastDot > lastComma ? "," : ".").join("");
+    }
     const match = INPUT_RE.exec(text);
     if (!match || (match[2] === "" && match[3] === undefined)) {
         throw new Error(`Invalid amount: "${input}"`);
@@ -66,15 +87,23 @@ function split(millimes: number, currency: Currency): { negative: boolean; whole
     };
 }
 
-/** 311000 -> "311.000" for TND, "311.00" for EUR. Dot separator, no unit, rounded to the currency's decimals. */
-export function formatPlain(millimes: number, code?: string): string {
-    const { negative, whole, fraction } = split(millimes, (code ? findCurrency(code) : undefined) ?? activeCurrency());
-    return `${negative ? "-" : ""}${whole}.${fraction}`;
+/** 311000 -> "311.5" (TND, en) or "311,5" (fr): grouped, rounded to the currency's decimals, no unit. */
+export function formatPlain(millimes: number, code?: string, fmt: NumberFormat = activeNumberFormat()): string {
+    const currency = (code ? findCurrency(code) : undefined) ?? activeCurrency();
+    const { negative, whole, fraction } = split(millimes, currency);
+    // 3-decimal currencies (the millime) drop trailing zeros when the format asks for it: "12.500" shows
+    // as "12.5", "450.000" as "450". 2-decimal currencies keep their fixed decimals: "12.50" stays "12.50".
+    const shown = fmt.trim && currency.decimals === 3 ? fraction.replace(/0+$/, "") : fraction;
+    const decimalsText = shown ? `${fmt.decimal}${shown}` : "";
+    // A plain space is a wrap point: "1 500,000" could break after the "1". Use a no-break space instead
+    // (toMillimes strips it again, so typed/pasted text still parses).
+    const group = fmt.group === " " ? "\u00A0" : fmt.group;
+    return `${negative ? "-" : ""}${groupWhole(whole, group)}${decimalsText}`;
 }
 
-/** 12500 -> "12,500 TND" or "12,50 EUR": comma separator and the code of the chosen currency. */
-export function formatMoney(millimes: number, code?: string): string {
+/** 12500 -> "12.5 TND" (en) or "12 500,00 EUR" (fr): the grouped amount and the code of the chosen currency. */
+export function formatMoney(millimes: number, code?: string, fmt: NumberFormat = activeNumberFormat()): string {
     const currency = (code ? findCurrency(code) : undefined) ?? activeCurrency();
-    return `${formatPlain(millimes, currency.code).replace(".", ",")} ${currency.code}`;
+    return `${formatPlain(millimes, currency.code, fmt)} ${currency.code}`;
 }
 
