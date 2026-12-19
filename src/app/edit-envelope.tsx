@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Icon } from "../components/Icon";
 import { PressableScale } from "../components/PressableScale";
 import { PrimaryButton } from "../components/PrimaryButton";
@@ -93,10 +94,6 @@ export default function EditEnvelopeScreen() {
 
     async function remove() {
         if (!editing || busy) return;
-        if (!confirmDelete) {
-            setConfirmDelete(true);
-            return;
-        }
         setBusy(true);
         setSaveError(null);
         const removed = await removeEnvelope(editing.id);
@@ -294,10 +291,8 @@ export default function EditEnvelopeScreen() {
                                 </Text>
                             </View>
                         </Pressable>
-                        <Pressable onPress={remove} disabled={busy} accessibilityRole="button" style={styles.deleteLink}>
-                            <Text style={[styles.deleteTitle, { color: c.over }]}>
-                                {confirmDelete ? t("env.deleteConfirm") : t("env.delete")}
-                            </Text>
+                        <Pressable onPress={() => setConfirmDelete(true)} disabled={busy} accessibilityRole="button" style={styles.deleteLink}>
+                            <Text style={[styles.deleteTitle, { color: c.over }]}>{t("env.delete")}</Text>
                         </Pressable>
                         <Text style={[styles.hint, { color: c.muted, textAlign: "center" }]}>
                             {t("env.deleteHint")}
@@ -310,6 +305,16 @@ export default function EditEnvelopeScreen() {
                     <PrimaryButton label={editing ? t("env.save") : t("home.addEnvelope")} onPress={save} busy={busy} />
                 </View>
             </ScrollView>
+
+            <ConfirmDialog
+                visible={confirmDelete}
+                title={t("env.delete")}
+                message={t("env.deleteInfo")}
+                confirmLabel={t("common.delete")}
+                busy={busy}
+                onConfirm={remove}
+                onCancel={() => setConfirmDelete(false)}
+            />
         </View>
     );
 }

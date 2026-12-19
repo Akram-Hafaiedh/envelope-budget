@@ -1,9 +1,11 @@
 import { Link, Stack, useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BlurBackdrop } from "../components/BlurBackdrop";
+import { CloseBadge } from "../components/CloseBadge";
 import { GradientFill } from "../components/GradientFill";
 import { HeroBar } from "../components/HeroBar";
 import { Icon } from "../components/Icon";
@@ -52,6 +54,7 @@ export default function EnvelopesScreen() {
     const waiting = source === "synced" && loading && envelopes.length === 0;
     const isEmpty = !waiting && envelopes.length === 0;
     const [pickingMonth, setPickingMonth] = useState(false);
+    const [infoOpen, setInfoOpen] = useState(false);
 
     return (
         <View style={[styles.screen, { backgroundColor: c.bg }]}>
@@ -181,10 +184,19 @@ export default function EnvelopesScreen() {
                             </View>
                             <Text style={styles.tileValue}>{money.plain(income)}</Text>
                         </PressableScale>
-                        <View style={styles.tile}>
-                            <Text style={styles.tileLabel}>{free < 0 ? t("home.overAssigned") : t("home.unassigned")}</Text>
+                        <PressableScale
+                            haptic
+                            style={styles.tile}
+                            onPress={() => setInfoOpen(true)}
+                            accessibilityRole="button"
+                            accessibilityLabel={t("home.unassignedA11y")}
+                        >
+                            <View style={styles.tileLabelRow}>
+                                <Text style={styles.tileLabel}>{free < 0 ? t("home.overAssigned") : t("home.unassigned")}</Text>
+                                <Icon name="info" color={WHITE_SOFT} size={12} strokeWidth={2.4} />
+                            </View>
                             <Text style={styles.tileValue}>{money.plain(Math.abs(free))}</Text>
-                        </View>
+                        </PressableScale>
                         <View style={styles.tile}>
                             <Text style={styles.tileLabel}>{t("home.daysLeft")}</Text>
                             <Text style={styles.tileValue}>{daysLeftInMonth(today)}</Text>
@@ -338,6 +350,24 @@ export default function EnvelopesScreen() {
                 </PressableScale>
             </View>
 
+            <Modal visible={infoOpen} transparent animationType="none" onRequestClose={() => setInfoOpen(false)}>
+                <View style={styles.infoBackdrop}>
+                    <BlurBackdrop onPress={() => setInfoOpen(false)} accessibilityLabel={t("common.close")} />
+                    <View style={[styles.infoCard, { backgroundColor: c.card, borderColor: c.track }]}>
+                        <CloseBadge onPress={() => setInfoOpen(false)} style={styles.infoClose} />
+                        <View style={styles.infoHead}>
+                            <Icon name="info" color={c.accent} size={18} strokeWidth={2.2} />
+                            <Text style={[styles.infoTitle, { color: c.text }]}>
+                                {free < 0 ? t("home.overAssigned") : t("home.unassigned")}
+                            </Text>
+                        </View>
+                        <Text style={[styles.infoBody, { color: c.muted }]}>
+                            {free < 0 ? t("home.overAssignedInfo") : t("home.unassignedInfo")}
+                        </Text>
+                    </View>
+                </View>
+            </Modal>
+
             <MonthPicker
                 visible={pickingMonth}
                 selected={month}
@@ -352,6 +382,8 @@ export default function EnvelopesScreen() {
 }
 
 const WHITE_SOFT = "#D7EFE8";
+
+const INFO_CARD_WIDTH = 300;
 
 const styles = StyleSheet.create({
     screen: { flex: 1 },
@@ -387,6 +419,12 @@ const styles = StyleSheet.create({
     tileLabelRow: { flexDirection: "row", alignItems: "center", gap: 4 },
     tileLabel: { fontSize: 11, fontFamily: fonts.semibold, color: WHITE_SOFT },
     tileValue: { fontSize: 15, fontFamily: fonts.extrabold, color: "#FFFFFF", fontVariant: ["tabular-nums"] },
+    infoBackdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
+    infoCard: { width: "100%", maxWidth: INFO_CARD_WIDTH, borderRadius: 20, borderWidth: 1, padding: 18, gap: 10, shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
+    infoClose: { position: "absolute", top: -13, right: 18 },
+    infoHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+    infoTitle: { fontSize: 15, fontFamily: fonts.extrabold, flexShrink: 1 },
+    infoBody: { fontSize: 13, lineHeight: 19, fontFamily: fonts.semibold },
     sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 26, marginBottom: 12 },
     sectionTitle: { fontSize: 18, fontFamily: fonts.extrabold, letterSpacing: -0.2 },
     sectionLink: { fontSize: 14, fontFamily: fonts.bold },

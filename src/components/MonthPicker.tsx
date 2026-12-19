@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { canViewMonth } from "../core/months";
 import { useT } from "../hooks/useT";
 import { monthShort } from "../i18n";
 import { fonts, useTheme } from "../hooks/useTheme";
+import { BlurBackdrop } from "./BlurBackdrop";
+import { CloseBadge } from "./CloseBadge";
 import { PressableScale } from "./PressableScale";
-import { TopBar } from "./TopBar";
 
 /** Years shown at once in the picker: two rows of four. The arrows slide the window one year. */
 const YEARS_PER_ROW = 4;
@@ -66,11 +67,17 @@ export function MonthPicker({
     };
 
     return (
-        <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+        <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
             <View style={styles.backdrop}>
-                <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+                <BlurBackdrop onPress={onClose} accessibilityLabel={t("common.close")} />
                 <View style={[styles.sheet, { backgroundColor: c.bg, borderColor: c.track, paddingBottom: insets.bottom + 16 }]}>
-                    <TopBar icon="close" onPress={onClose} title={t("month.pick")} />
+                    <View style={styles.pickerTop}>
+                        <View style={styles.topSpacer} />
+                        <Text style={[styles.pickerTitle, { color: c.text }]} numberOfLines={1}>
+                            {t("month.pick")}
+                        </Text>
+                        <CloseBadge onPress={onClose} />
+                    </View>
                     <View style={styles.yearNav}>
                         <PressableScale
                             onPress={() => setWindowStart((s) => s - 1)}
@@ -133,7 +140,7 @@ export function MonthPicker({
 }
 
 const styles = StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" },
+    backdrop: { flex: 1, justifyContent: "flex-end" },
     sheet: {
         borderTopLeftRadius: 28,
         borderTopRightRadius: 28,
@@ -143,6 +150,9 @@ const styles = StyleSheet.create({
         paddingTop: 14,
         gap: 16,
     },
+    pickerTop: { flexDirection: "row", alignItems: "center", height: 44 },
+    topSpacer: { width: 30 },
+    pickerTitle: { flex: 1, textAlign: "center", fontSize: 17, fontFamily: fonts.extrabold },
     yearNav: { flexDirection: "row", alignItems: "center", gap: 8 },
     arrow: { width: 40, height: 40, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
     arrowText: { fontSize: 22, fontFamily: fonts.bold, marginTop: -2 },

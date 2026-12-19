@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { PressableScale } from "./PressableScale";
 import { envelopeLook } from "../core/envelopeLook";
@@ -100,10 +101,6 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
 
     async function remove() {
         if (!onDelete || busy) return;
-        if (!confirmingDelete) {
-            setConfirmingDelete(true);
-            return;
-        }
         setBusy(true);
         setSaveError(null);
         const done = await onDelete();
@@ -326,20 +323,28 @@ export function ExpenseForm({ title, initial, original, submitLabel, showAmountI
                     </PressableScale>
                     {onDelete ? (
                         <PressableScale
-                            onPress={remove}
+                            onPress={() => setConfirmingDelete(true)}
                             disabled={busy}
-                            style={[styles.deleteButton, { borderColor: confirmingDelete ? c.over : c.track, backgroundColor: confirmingDelete ? tint(c.over, 0.12) : "transparent" }]}
+                            style={[styles.deleteButton, { borderColor: c.track }]}
                             accessibilityRole="button"
                             accessibilityLabel={t("exp.delete")}
                         >
                             <Icon name="trash" color={c.over} size={18} strokeWidth={2} />
-                            <Text style={[styles.deleteText, { color: c.over }]}>
-                                {confirmingDelete ? t("exp.deleteConfirm") : t("exp.delete")}
-                            </Text>
+                            <Text style={[styles.deleteText, { color: c.over }]}>{t("exp.delete")}</Text>
                         </PressableScale>
                     ) : null}
                 </View>
             </ScrollView>
+
+            <ConfirmDialog
+                visible={confirmingDelete}
+                title={t("exp.delete")}
+                message={t("exp.deleteInfo")}
+                confirmLabel={t("common.delete")}
+                busy={busy}
+                onConfirm={remove}
+                onCancel={() => setConfirmingDelete(false)}
+            />
         </View>
     );
 }

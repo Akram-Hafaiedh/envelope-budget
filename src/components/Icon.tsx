@@ -3,7 +3,7 @@ import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 import type { IconName } from "../core/envelopeLook";
 
-export type UiIconName = IconName | "monitor" | "sun" | "moon" | "eye" | "eyeOff" | "plus" | "check" | "close" | "chevron" | "pencil" | "calendar" | "back" | "trash" | "archive";
+export type UiIconName = IconName | "monitor" | "sun" | "moon" | "eye" | "eyeOff" | "plus" | "check" | "close" | "chevron" | "pencil" | "calendar" | "back" | "trash" | "archive" | "info";
 
 type Shape =
     | { t: "p"; d: string }
@@ -39,6 +39,7 @@ const SHAPES: Record<UiIconName, Shape[]> = {
     calendar: [r(4, 5, 16, 15, 3), p("M4 10h16M9 3v4M15 3v4")],
     trash: [p("M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7"), p("M10 11v5M14 11v5")],
     archive: [r(3, 4, 18, 5, 1.5), p("M5 9v9.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V9"), p("M10 13h4")],
+    info: [c(12, 12, 9), p("M12 11v5"), c(12, 7.6, 0.9)],
 };
 
 export function Icon({
