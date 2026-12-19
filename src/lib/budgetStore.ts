@@ -7,7 +7,7 @@ import { withCarryOver } from "../core/carryOver";
 import { EnvelopeValues, envelopeIdFor } from "../core/envelopeForm";
 import { Envelope, Expense, monthOf } from "../core/envelopes";
 import { NewExpense } from "../core/expenseForm";
-import { toIsoDate } from "../core/months";
+import { asOfDate, canViewMonth, toIsoDate } from "../core/months";
 import { BudgetApi, HAS_EXPENSES_MESSAGE } from "./budgetApi";
 import { SAMPLE_INCOME, SAMPLE_MONTH, SAMPLE_TODAY, sampleEnvelopes, sampleExpenses } from "./sampleData";
 
@@ -23,10 +23,15 @@ export interface BudgetState {
   history: readonly Expense[];
   /** Income for the month, in millimes. */
   income: number;
-  /** "YYYY-MM-DD". Fixed in sample mode, the device's date once signed in. */
+  /**
+   * "YYYY-MM-DD": the date the screens treat as today. Fixed in sample mode. Signed in it is the device's date
+   * in the current month, the last day of a past month (fully elapsed) and the first day of a later one (step 5.1).
+   */
   today: string;
-  /** "YYYY-MM" of today. Only this month's expenses are loaded. */
+  /** "YYYY-MM" being looked at (step 5.1). Only this month's expenses are loaded. */
   month: string;
+  /** "YYYY-MM" of the device's real date. The month switcher goes back freely and one month forward. */
+  realMonth: string;
   source: Source;
   loading: boolean;
   error: string | null;
@@ -46,6 +51,7 @@ const sampleState = (): BudgetState => ({
   income: SAMPLE_INCOME,
   today: SAMPLE_TODAY,
   month: SAMPLE_MONTH,
+  realMonth: SAMPLE_MONTH,
   source: "sample",
   loading: false,
   error: null,
@@ -94,7 +100,8 @@ function derived(data: Loaded, month: string): Pick<BudgetState, "envelopes" | "
   };
 }
 
-async function loadInto(run: number, uid: string, theApi: BudgetApi, today: string, month: string): Promise<void> {
+async function loadInto(run: number, uid: string, theApi: BudgetApi, when: When): Promise<void> {
+  const { today, month, realMonth } = when;
   try {
     let data = await theApi.load(uid, month);
     // Only a brand-new account has neither envelopes nor income: someone who deleted every envelope on purpose
@@ -104,13 +111,26 @@ async function loadInto(run: number, uid: string, theApi: BudgetApi, today: stri
       data = await theApi.load(uid, month);
     }
     if (run !== loadId) return;
-    set({ ...state, ...derived(data, month), today, month, source: "synced", loading: false, error: null });
+    set({ ...state, ...derived(data, month), today, month, realMonth, source: "synced", loading: false, error: null });
     startLive(uid, theApi);
   } catch (e) {
     if (run !== loadId) return;
     set({ ...state, loading: false, error: messageOf(e) });
   }
 }
+
+/** Which month is shown and what counts as today in it. */
+type When = { today: string; month: string; realMonth: string };
+
+/** Looking at the current month keeps following the device's date (a new day, a new month); another month stays put. */
+function whenFor(now: Date, month: string | null): When {
+  const realToday = toIsoDate(now);
+  const realMonth = monthOf(realToday);
+  const shown = month ?? realMonth;
+  return { today: asOfDate(shown, realToday), month: shown, realMonth };
+}
+
+const followingNow = (): boolean => state.month === state.realMonth;
 
 /** How long to wait after a change before reloading, so a burst of changes causes one reload. */
 export const QUIET_RELOAD_DELAY_MS = 300;
@@ -144,10 +164,9 @@ export async function connect(newApi: BudgetApi, newUserId: string, now: Date = 
   const run = ++loadId;
   api = newApi;
   userId = newUserId;
-  const today = toIsoDate(now);
-  const month = monthOf(today);
-  set({ envelopes: [], archived: [], expenses: [], history: [], income: 0, today, month, source: "synced", loading: true, error: null });
-  await loadInto(run, newUserId, newApi, today, month);
+  const when = whenFor(now, null);
+  set({ envelopes: [], archived: [], expenses: [], history: [], income: 0, ...when, source: "synced", loading: true, error: null });
+  await loadInto(run, newUserId, newApi, when);
 }
 
 /** Sign-out: forget the person's data and go back to the sample. */
@@ -165,9 +184,19 @@ export function disconnect(): void {
 export async function refresh(now: Date = new Date()): Promise<void> {
   if (!api || !userId) return;
   const run = ++loadId;
-  const today = toIsoDate(now);
+  const when = whenFor(now, followingNow() ? null : state.month);
   set({ ...state, loading: true, error: null });
-  await loadInto(run, userId, api, today, monthOf(today));
+  await loadInto(run, userId, api, when);
+}
+
+/** Step 5.1: look at another month, any month in the past or the future. Synced mode only. */
+export async function viewMonth(month: string, now: Date = new Date()): Promise<void> {
+  if (!api || !userId || state.source !== "synced") return;
+  const when = whenFor(now, month);
+  if (!canViewMonth(month) || month === state.month) return;
+  const run = ++loadId;
+  set({ ...state, ...when, loading: true, error: null });
+  await loadInto(run, userId, api, when);
 }
 
 const sameBudget = (a: BudgetState, b: Pick<BudgetState, "envelopes" | "archived" | "expenses" | "income">): boolean =>
@@ -186,8 +215,7 @@ export async function refreshQuietly(now: Date = new Date()): Promise<void> {
   const run = loadId;
   const forEpoch = epoch;
   const changes = localChanges;
-  const today = toIsoDate(now);
-  const month = monthOf(today);
+  const { today, month, realMonth } = whenFor(now, followingNow() ? null : state.month);
   let data;
   try {
     data = await api.load(userId, month);
@@ -200,8 +228,8 @@ export async function refreshQuietly(now: Date = new Date()): Promise<void> {
     return;
   }
   const next = derived(data, month);
-  if (sameBudget(state, next) && state.today === today && state.month === month) return;
-  set({ ...state, ...next, today, month });
+  if (sameBudget(state, next) && state.today === today && state.month === month && state.realMonth === realMonth) return;
+  set({ ...state, ...next, today, month, realMonth });
 }
 
 /** Synced: saved in the database first, so a failure is reported and nothing is shown that was not saved. */

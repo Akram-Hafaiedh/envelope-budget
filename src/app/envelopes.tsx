@@ -1,4 +1,5 @@
 import { Link, Stack, useRouter } from "expo-router";
+import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -6,10 +7,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GradientFill } from "../components/GradientFill";
 import { HeroBar } from "../components/HeroBar";
 import { Icon } from "../components/Icon";
+import { MonthPicker } from "../components/MonthPicker";
 import { PressableScale } from "../components/PressableScale";
 import { chipFor, StatusChip } from "../components/StatusChip";
 import { Ring } from "../components/Ring";
-import { dayTitle, daysLeftInMonth, monthTitle } from "../core/dates";
+import { dayTitle, daysLeftInMonth, expenseDateLabel, monthTitle } from "../core/dates";
+import { nextMonth, previousMonth } from "../core/months";
+import { monthShort } from "../i18n";
 import { initialOf, shownName } from "../core/profile";
 import { envelopeLook } from "../core/envelopeLook";
 import {
@@ -25,7 +29,7 @@ import { useBudget } from "../hooks/useBudget";
 import { fonts, tint, useTheme } from "../hooks/useTheme";
 import { useMoney } from "../hooks/useMoney";
 import { useT } from "../hooks/useT";
-import { refresh } from "../lib/budgetStore";
+import { refresh, viewMonth } from "../lib/budgetStore";
 
 export default function EnvelopesScreen() {
     const c = useTheme();
@@ -33,7 +37,7 @@ export default function EnvelopesScreen() {
     const { t, lang } = useT();
     const router = useRouter();
     const insets = useSafeAreaInsets();
-    const { envelopes, archived, expenses, income, today, month, source, loading, error } = useBudget();
+    const { envelopes, archived, expenses, income, today, month, realMonth, source, loading, error } = useBudget();
     const { session, isConfigured } = useAuth();
     const profile = useProfile();
     const statuses = monthStatuses(envelopes, expenses, month);
@@ -47,6 +51,7 @@ export default function EnvelopesScreen() {
         .slice(0, 6);
     const waiting = source === "synced" && loading && envelopes.length === 0;
     const isEmpty = !waiting && envelopes.length === 0;
+    const [pickingMonth, setPickingMonth] = useState(false);
 
     return (
         <View style={[styles.screen, { backgroundColor: c.bg }]}>
@@ -59,13 +64,29 @@ export default function EnvelopesScreen() {
             >
                 <View style={styles.header}>
                     <View style={styles.headerText}>
-                        <Text style={[styles.date, { color: c.muted }]}>{t("home.today", { date: dayTitle(today, lang) })}</Text>
-                        <Text style={[styles.title, { color: c.text }]}>{monthTitle(month, lang)}</Text>
+                        <Text style={[styles.date, { color: c.muted }]}>
+                            {month === realMonth ? t("home.today", { date: dayTitle(today, lang) }) : month < realMonth ? t("home.pastMonth") : t("home.futureMonth")}
+                        </Text>
+                        {source === "synced" ? (
+                            <PressableScale
+                                onPress={() => setPickingMonth(true)}
+                                accessibilityRole="button"
+                                accessibilityLabel={t("home.pickMonth")}
+                            >
+                                <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
+                                    {monthTitle(month, lang)}
+                                </Text>
+                            </PressableScale>
+                        ) : (
+                            <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
+                                {monthTitle(month, lang)}
+                            </Text>
+                        )}
                     </View>
                     <View style={styles.headerRight}>
                         <View style={[styles.syncChip, { backgroundColor: c.card, borderColor: c.track }]}>
                             <View style={[styles.dot, { backgroundColor: source === "synced" ? c.accent : c.muted }]} />
-                            <Text style={[styles.syncText, { color: c.muted }]}>
+                            <Text style={[styles.syncText, { color: c.muted }]} numberOfLines={1}>
                                 {source === "synced" ? t("home.synced") : t("home.sample")}
                             </Text>
                         </View>
@@ -84,6 +105,40 @@ export default function EnvelopesScreen() {
                         ) : null}
                     </View>
                 </View>
+
+                {source === "synced" ? (
+                    <View style={styles.monthRow}>
+                        <PressableScale
+                            onPress={() => void viewMonth(previousMonth(month))}
+                            style={[styles.monthButton, { backgroundColor: c.card, borderColor: c.track }]}
+                            accessibilityRole="button"
+                            accessibilityLabel={t("home.goPrev", { month: monthTitle(previousMonth(month), lang) })}
+                        >
+                            <View style={styles.flip}>
+                                <Icon name="chevron" color={c.muted} size={14} strokeWidth={2.6} />
+                            </View>
+                            <Text style={[styles.monthButtonText, { color: c.muted }]}>{monthShort(lang, Number(previousMonth(month).slice(5)))}</Text>
+                        </PressableScale>
+                        {month !== realMonth ? (
+                            <PressableScale
+                                onPress={() => void viewMonth(realMonth)}
+                                style={[styles.nowPill, { backgroundColor: tint(c.accent, 0.14) }]}
+                                accessibilityRole="button"
+                            >
+                                <Text style={[styles.monthButtonText, { color: c.accent }]}>{t("home.backToNow")}</Text>
+                            </PressableScale>
+                        ) : null}
+                        <PressableScale
+                            onPress={() => void viewMonth(nextMonth(month))}
+                            style={[styles.monthButton, { backgroundColor: c.card, borderColor: c.track }]}
+                            accessibilityRole="button"
+                            accessibilityLabel={t("home.goPrev", { month: monthTitle(nextMonth(month), lang) })}
+                        >
+                            <Text style={[styles.monthButtonText, { color: c.muted }]}>{monthShort(lang, Number(nextMonth(month).slice(5)))}</Text>
+                            <Icon name="chevron" color={c.muted} size={14} strokeWidth={2.6} />
+                        </PressableScale>
+                    </View>
+                ) : null}
 
                 {error ? (
                     <View style={[styles.notice, { backgroundColor: tint(c.over, 0.12) }]}>
@@ -113,15 +168,19 @@ export default function EnvelopesScreen() {
                         </View>
                     </View>
                     <View style={styles.tiles}>
-                        <Pressable
+                        <PressableScale
+                            haptic
                             style={styles.tile}
                             onPress={() => router.push("/edit-income")}
                             accessibilityRole="button"
                             accessibilityLabel={t("home.incomeA11y", { amount: money.format(income) })}
                         >
-                            <Text style={styles.tileLabel}>{t("home.income")}</Text>
+                            <View style={styles.tileLabelRow}>
+                                <Text style={styles.tileLabel}>{t("home.income")}</Text>
+                                <Icon name="chevron" color={WHITE_SOFT} size={13} strokeWidth={2.6} />
+                            </View>
                             <Text style={styles.tileValue}>{money.plain(income)}</Text>
-                        </Pressable>
+                        </PressableScale>
                         <View style={styles.tile}>
                             <Text style={styles.tileLabel}>{free < 0 ? t("home.overAssigned") : t("home.unassigned")}</Text>
                             <Text style={styles.tileValue}>{money.plain(Math.abs(free))}</Text>
@@ -230,7 +289,7 @@ export default function EnvelopesScreen() {
                                             {e.note ?? envelopeName}
                                         </Text>
                                         <Text style={[styles.recentMeta, { color: c.muted }]}>
-                                            {e.note ? `${envelopeName} · ${e.date}` : e.date}
+                                            {e.note ? `${envelopeName} · ${expenseDateLabel(e.date, today, lang)}` : expenseDateLabel(e.date, today, lang)}
                                         </Text>
                                     </View>
                                     <Text style={[styles.recentAmount, { color: c.text }]}>{money.plain(e.amount)}</Text>
@@ -278,6 +337,16 @@ export default function EnvelopesScreen() {
                     <Text style={[styles.fabText, { color: c.onAccent }]}>{t("home.addExpense")}</Text>
                 </PressableScale>
             </View>
+
+            <MonthPicker
+                visible={pickingMonth}
+                selected={month}
+                onClose={() => setPickingMonth(false)}
+                onPick={(m) => {
+                    setPickingMonth(false);
+                    void viewMonth(m);
+                }}
+            />
         </View>
     );
 }
@@ -288,10 +357,15 @@ const styles = StyleSheet.create({
     screen: { flex: 1 },
     content: { paddingHorizontal: 20 },
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 18 },
-    headerText: { gap: 2 },
+    monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 16 },
+    monthButton: { flexDirection: "row", alignItems: "center", gap: 6, height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1 },
+    monthButtonText: { fontSize: 13, fontFamily: fonts.bold },
+    nowPill: { height: 34, paddingHorizontal: 14, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+    flip: { transform: [{ scaleX: -1 }] },
+    headerText: { flex: 1, gap: 2, marginRight: 12 },
     date: { fontSize: 13, fontFamily: fonts.semibold },
     title: { fontSize: 28, lineHeight: 34, fontFamily: fonts.extrabold, letterSpacing: -0.6 },
-    headerRight: { flexDirection: "row", alignItems: "center", gap: 10 },
+    headerRight: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 0 },
     avatar: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
     avatarText: { fontSize: 16, fontFamily: fonts.extrabold },
     syncChip: { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 },
@@ -310,6 +384,7 @@ const styles = StyleSheet.create({
     heroSmall: { fontSize: 12, fontFamily: fonts.semibold, color: WHITE_SOFT, fontVariant: ["tabular-nums"] },
     tiles: { flexDirection: "row", gap: 10, paddingTop: 4 },
     tile: { flex: 1, minWidth: 0, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.12)", gap: 2 },
+    tileLabelRow: { flexDirection: "row", alignItems: "center", gap: 4 },
     tileLabel: { fontSize: 11, fontFamily: fonts.semibold, color: WHITE_SOFT },
     tileValue: { fontSize: 15, fontFamily: fonts.extrabold, color: "#FFFFFF", fontVariant: ["tabular-nums"] },
     sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 26, marginBottom: 12 },

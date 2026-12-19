@@ -18,6 +18,7 @@ import {
   setIncome,
   subscribe,
   updateEnvelope,
+  viewMonth,
 } from "./budgetStore";
 import { SAMPLE_INCOME, sampleEnvelopes, sampleExpenses } from "./sampleData";
 
@@ -775,5 +776,58 @@ describe("step 5.0: carry-over", () => {
     resetStore();
     await addEnvelope({ name: "Gifts", budgeted: 20_000, carryOver: true });
     expect(getState().envelopes.find((e) => e.id === "gifts")).toMatchObject({ carryOver: true, carryFrom: "2026-12", carriedIn: 0 });
+  });
+});
+
+describe("step 5.1: month switcher", () => {
+  const withHistory = async () => {
+    const { api, db } = fakeApi();
+    db.envelopes = [{ id: "fun", name: "Fun", budgeted: 100_000, carryOver: true, carryFrom: "2026-10" }];
+    db.expenses = [
+      { id: "n1", envelopeId: "fun", amount: 30_000, date: "2026-11-05" },
+      { id: "d1", envelopeId: "fun", amount: 60_000, date: "2026-12-02" },
+    ];
+    await connect(api, "u1", NOW);
+    return { api, db };
+  };
+
+  it("starts on the current month, which follows the device date", async () => {
+    await withHistory();
+    expect(getState()).toMatchObject({ month: "2026-12", realMonth: "2026-12" });
+  });
+
+  it("shows a past month: its expenses, its last day as today, and the carry-over up to it", async () => {
+    await withHistory();
+    await viewMonth("2026-11", NOW);
+    const s = getState();
+    expect(s).toMatchObject({ month: "2026-11", today: "2026-11-30", realMonth: "2026-12", loading: false });
+    expect(s.expenses.map((e) => e.id)).toEqual(["n1"]);
+    expect(s.envelopes[0]?.carriedIn).toBe(100_000); // October: nothing spent, 100 carried into November
+  });
+
+  it("can look any month ahead, not just the next one", async () => {
+    await withHistory();
+    await viewMonth("2027-01", NOW);
+    expect(getState()).toMatchObject({ month: "2027-01", today: "2027-01-01" });
+    await viewMonth("2028-06", NOW);
+    expect(getState()).toMatchObject({ month: "2028-06", today: "2028-06-01" });
+  });
+
+  it("keeps the month you chose when the budget reloads, and follows the device again on the current month", async () => {
+    await withHistory();
+    await viewMonth("2026-11", NOW);
+    await refresh(NOW);
+    expect(getState().month).toBe("2026-11");
+    await refreshQuietly(NOW);
+    expect(getState().month).toBe("2026-11");
+    await viewMonth("2026-12", NOW);
+    await refresh(new Date(2027, 0, 3));
+    expect(getState()).toMatchObject({ month: "2027-01", realMonth: "2027-01", today: "2027-01-03" });
+  });
+
+  it("does nothing in sample mode", async () => {
+    resetStore();
+    await viewMonth("2026-11", NOW);
+    expect(getState().month).toBe("2026-12");
   });
 });
